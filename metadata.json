@@ -1,0 +1,6 @@
+{
+  "name": "AI ATS CV Builder & Career Copilot",
+  "description": "Create ATS-friendly CVs, auto-match job portals to tailor CVs, generate cover letters and Upwork/Fiverr proposals, and practice with AI-driven mock interviews with audio/text feedback.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
