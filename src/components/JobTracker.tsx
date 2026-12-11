@@ -6,6 +6,7 @@ import {
   Sparkles, AlertCircle, Building, Check, FileText, ChevronRight, X 
 } from "lucide-react";
 import { TrackedJob, JobType, WorkArrangement, JobStatus } from "../types";
+import { useLanguage } from "../lib/i18n";
 
 interface JobTrackerProps {
   onPracticeInterview: (position: string, company: string, notes?: string) => void;
@@ -25,6 +26,7 @@ const JOB_TYPES: JobType[] = ["Full-Time", "Part-Time", "Freelance", "Internship
 const WORK_ARRANGEMENTS: WorkArrangement[] = ["WFO", "WFH", "Hybrid", "Remote"];
 
 export default function JobTracker({ onPracticeInterview }: JobTrackerProps) {
+  const { t } = useLanguage();
   const [jobs, setJobs] = useState<TrackedJob[]>([]);
   const [viewMode, setViewMode] = useState<"board" | "table">("table");
   const [deletingJobId, setDeletingJobId] = useState<string | null>(null);
@@ -249,10 +251,10 @@ export default function JobTracker({ onPracticeInterview }: JobTrackerProps) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-brand-mist">
         <div className="space-y-1">
           <h2 className="text-xl sm:text-2xl font-semibold text-brand-navy tracking-[-0.02em]">
-            Job Applications Tracker
+            {t("tracker.title")}
           </h2>
           <p className="text-xs text-zinc-500">
-            Track recruitment stages, organize links, and launch tailored mock interviews for any role.
+            {t("tracker.subtitle")}
           </p>
         </div>
         <button
@@ -260,7 +262,7 @@ export default function JobTracker({ onPracticeInterview }: JobTrackerProps) {
           className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-brand-navy hover:bg-brand-navy-hover text-white font-medium text-xs rounded-lg transition-colors shrink-0 self-start sm:self-auto shadow-2xs"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>Add Application</span>
+          <span>{t("tracker.addApp")}</span>
         </button>
       </div>
 
@@ -268,7 +270,7 @@ export default function JobTracker({ onPracticeInterview }: JobTrackerProps) {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white p-5 rounded-xl border border-brand-mist shadow-[0_1px_2px_rgba(1,12,30,0.03)] flex flex-col justify-between space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-zinc-500">Total Tracked</span>
+            <span className="text-xs font-medium text-zinc-500">{t("tracker.totalTracked")}</span>
             <div className="w-7 h-7 bg-brand-ocean-soft text-brand-ocean rounded-lg flex items-center justify-center">
               <FileText className="w-3.5 h-3.5" />
             </div>
@@ -278,7 +280,7 @@ export default function JobTracker({ onPracticeInterview }: JobTrackerProps) {
 
         <div className="bg-white p-5 rounded-xl border border-brand-mist shadow-[0_1px_2px_rgba(1,12,30,0.03)] flex flex-col justify-between space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-zinc-500">Active Interviews</span>
+            <span className="text-xs font-medium text-zinc-500">{t("tracker.activeInterviews")}</span>
             <div className="w-7 h-7 bg-amber-50 text-amber-600 rounded-lg flex items-center justify-center">
               <Clock className="w-3.5 h-3.5" />
             </div>
@@ -288,7 +290,7 @@ export default function JobTracker({ onPracticeInterview }: JobTrackerProps) {
 
         <div className="bg-white p-5 rounded-xl border border-brand-mist shadow-[0_1px_2px_rgba(1,12,30,0.03)] flex flex-col justify-between space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-zinc-500">Offers Received</span>
+            <span className="text-xs font-medium text-zinc-500">{t("tracker.offersReceived")}</span>
             <div className="w-7 h-7 bg-emerald-50 text-emerald-600 rounded-lg flex items-center justify-center">
               <CheckCircle className="w-3.5 h-3.5" />
             </div>
@@ -305,7 +307,7 @@ export default function JobTracker({ onPracticeInterview }: JobTrackerProps) {
             <Search className="absolute left-3 top-2.5 w-4 h-4 text-zinc-400" />
             <input
               type="text"
-              placeholder="Search by company, position, or notes..."
+              placeholder={t("tracker.searchPlaceholder")}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-4 py-2 bg-zinc-50/70 border border-zinc-200 rounded-xl text-xs text-zinc-800 placeholder:text-zinc-400 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-brand-ocean/15 focus:border-brand-ocean transition-all"
@@ -323,7 +325,7 @@ export default function JobTracker({ onPracticeInterview }: JobTrackerProps) {
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
-              <span>Board</span>
+              <span>{t("tracker.board")}</span>
             </button>
             <button
               onClick={() => setViewMode("table")}
@@ -334,7 +336,7 @@ export default function JobTracker({ onPracticeInterview }: JobTrackerProps) {
               }`}
             >
               <Table className="w-3.5 h-3.5" />
-              <span>Table</span>
+              <span>{t("tracker.table")}</span>
             </button>
           </div>
         </div>
@@ -343,7 +345,7 @@ export default function JobTracker({ onPracticeInterview }: JobTrackerProps) {
         <div className="flex flex-wrap gap-2 items-center pt-3 border-t border-zinc-100">
           <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-400 mr-1">
             <Filter className="w-3.5 h-3.5" />
-            <span>Filters</span>
+            <span>{t("tracker.filters")}</span>
           </div>
 
           <div className="flex gap-2 flex-wrap text-xs">
@@ -352,7 +354,7 @@ export default function JobTracker({ onPracticeInterview }: JobTrackerProps) {
               onChange={(e) => setFilterStatus(e.target.value)}
               className="px-2.5 py-1.5 bg-zinc-50 border border-zinc-200 rounded-lg text-xs text-zinc-700 focus:outline-hidden focus:border-brand-ocean"
             >
-              <option value="All">All Statuses</option>
+              <option value="All">{t("tracker.allStatuses")}</option>
               {STATUS_COLUMNS.map(col => (
                 <option key={col.id} value={col.id}>{col.name}</option>
               ))}
@@ -363,9 +365,9 @@ export default function JobTracker({ onPracticeInterview }: JobTrackerProps) {
               onChange={(e) => setFilterType(e.target.value)}
               className="px-2.5 py-1.5 bg-zinc-50 border border-zinc-200 rounded-lg text-xs text-zinc-700 focus:outline-hidden focus:border-brand-ocean"
             >
-              <option value="All">All Job Types</option>
-              {JOB_TYPES.map(t => (
-                <option key={t} value={t}>{t}</option>
+              <option value="All">{t("tracker.allTypes")}</option>
+              {JOB_TYPES.map(tp => (
+                <option key={tp} value={tp}>{tp}</option>
               ))}
             </select>
 
@@ -374,7 +376,7 @@ export default function JobTracker({ onPracticeInterview }: JobTrackerProps) {
               onChange={(e) => setFilterArrangement(e.target.value)}
               className="px-2.5 py-1.5 bg-zinc-50 border border-zinc-200 rounded-lg text-xs text-zinc-700 focus:outline-hidden focus:border-brand-ocean"
             >
-              <option value="All">All Arrangements</option>
+              <option value="All">{t("tracker.allArrangements")}</option>
               {WORK_ARRANGEMENTS.map(wa => (
                 <option key={wa} value={wa}>{wa}</option>
               ))}
@@ -388,9 +390,9 @@ export default function JobTracker({ onPracticeInterview }: JobTrackerProps) {
                   setFilterType("All");
                   setFilterArrangement("All");
                 }}
-                className="text-xs text-brand-navy hover:text-brand-navy font-medium px-2 py-1"
+                className="text-xs text-brand-ocean hover:text-brand-ocean-hover font-medium px-2 py-1"
               >
-                Reset
+                {t("tracker.reset")}
               </button>
             )}
           </div>
@@ -500,13 +502,13 @@ export default function JobTracker({ onPracticeInterview }: JobTrackerProps) {
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold">
-                  <th className="p-4">Position & Company</th>
-                  <th className="p-4">Date Applied</th>
-                  <th className="p-4">Job Portal</th>
-                  <th className="p-4">Location</th>
-                  <th className="p-4">Type & Work</th>
-                  <th className="p-4">Status</th>
-                  <th className="p-4 text-right">Actions</th>
+                  <th className="p-4">{t("tracker.colPosition")}</th>
+                  <th className="p-4">{t("tracker.colDate")}</th>
+                  <th className="p-4">{t("tracker.colPortal")}</th>
+                  <th className="p-4">{t("tracker.colLocation")}</th>
+                  <th className="p-4">{t("tracker.colType")}</th>
+                  <th className="p-4">{t("tracker.colStatus")}</th>
+                  <th className="p-4 text-right">{t("tracker.colActions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -585,7 +587,7 @@ export default function JobTracker({ onPracticeInterview }: JobTrackerProps) {
                               title="Start AI Mock Interview preparation"
                             >
                               <Sparkles className="w-3 h-3 text-brand-ocean shrink-0" />
-                              <span>Practice AI</span>
+                              <span>{t("tracker.practiceAi")}</span>
                             </button>
                             <button
                               onClick={(e) => {

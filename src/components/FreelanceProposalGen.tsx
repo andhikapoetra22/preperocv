@@ -4,12 +4,15 @@ import {
   Sparkles, Clipboard, Check, Download, RefreshCw, Globe, 
   HelpCircle, Lightbulb, Zap, Send, FileText, Compass, AlertTriangle 
 } from "lucide-react";
+import AIProgressBar from "./AIProgressBar";
+import { useLanguage } from "../lib/i18n";
 
 interface FreelanceProposalGenProps {
   cv: CV;
 }
 
 export default function FreelanceProposalGen({ cv }: FreelanceProposalGenProps) {
+  const { t, lang } = useLanguage();
   const [projectDescription, setProjectDescription] = useState("");
   const [platform, setPlatform] = useState<'Upwork' | 'Fiverr'>('Upwork');
   const [customDirections, setCustomDirections] = useState("");
@@ -32,7 +35,7 @@ export default function FreelanceProposalGen({ cv }: FreelanceProposalGenProps) 
       const res = await fetch("/api/generate-proposal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cv, projectDescription, platform, customDirections })
+        body: JSON.stringify({ cv, projectDescription, platform, customDirections, language: lang })
       });
       const data = await res.json();
       if (!res.ok) {
@@ -69,20 +72,13 @@ export default function FreelanceProposalGen({ cv }: FreelanceProposalGenProps) 
   return (
     <div className="space-y-6">
       {/* SaaS Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-brand-mist">
-        <div className="space-y-1">
-          <h2 className="text-xl sm:text-2xl font-semibold text-brand-navy tracking-[-0.02em]">
-            Freelance Proposal Writer
-          </h2>
-          <p className="text-xs text-zinc-500">
-            Turn Upwork briefs or Fiverr inquiries into concise, high-conversion proposals tailored to your CV.
-          </p>
-        </div>
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-brand-mist rounded-lg text-xs self-start sm:self-auto shrink-0">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-          <span className="text-zinc-500">Source:</span>
-          <span className="font-semibold text-brand-navy truncate max-w-[180px]">{cv.name || "Untitled CV"}</span>
-        </div>
+      <div className="pb-5 border-b border-brand-mist space-y-1">
+        <h2 className="text-xl sm:text-2xl font-semibold text-brand-navy tracking-[-0.02em]">
+          {t("prop.title")}
+        </h2>
+        <p className="text-xs text-zinc-500">
+          {t("prop.subtitle")}
+        </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -91,17 +87,17 @@ export default function FreelanceProposalGen({ cv }: FreelanceProposalGenProps) 
           <div className="px-5 py-3.5 border-b border-brand-mist bg-[#fbfcfd] flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Compass className="w-4 h-4 text-brand-ocean" />
-              <span className="text-xs font-semibold text-brand-navy">Proposal Configuration</span>
+              <span className="text-xs font-semibold text-brand-navy">{t("prop.configTitle")}</span>
             </div>
             <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 rounded-full">
-              CV Synced
+              {t("cover.cvSynced")}
             </span>
           </div>
           <div className="p-5 space-y-5">
 
           {/* Platform toggle */}
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-zinc-700">Platform</label>
+            <label className="block text-xs font-medium text-zinc-700">{t("prop.platform")}</label>
             <div className="grid grid-cols-2 gap-1 bg-brand-mist/75 p-1 rounded-xl">
               <button
                 type="button"
@@ -113,7 +109,7 @@ export default function FreelanceProposalGen({ cv }: FreelanceProposalGenProps) 
                 }`}
               >
                 <Globe className="w-3.5 h-3.5 text-brand-navy" />
-                <span>Upwork Bid</span>
+                <span>{t("prop.upworkBid")}</span>
               </button>
               <button
                 type="button"
@@ -125,7 +121,7 @@ export default function FreelanceProposalGen({ cv }: FreelanceProposalGenProps) 
                 }`}
               >
                 <Compass className="w-3.5 h-3.5 text-brand-navy" />
-                <span>Fiverr Offer</span>
+                <span>{t("prop.fiverrOffer")}</span>
               </button>
             </div>
           </div>
@@ -133,11 +129,11 @@ export default function FreelanceProposalGen({ cv }: FreelanceProposalGenProps) 
           {/* Project description input */}
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-zinc-700">
-              Project / Gig Description
+              {t("prop.descLabel")}
             </label>
             <textarea
               rows={7}
-              placeholder="Paste the client's project brief, requirements, or direct inquiry..."
+              placeholder={t("prop.descPlaceholder")}
               value={projectDescription}
               onChange={(e) => setProjectDescription(e.target.value)}
               className="w-full rounded-lg border border-zinc-200 px-3.5 py-2.5 text-sm text-zinc-800 placeholder:text-zinc-400 focus:border-brand-ocean focus:ring-2 focus:ring-brand-ocean/15 focus:outline-hidden transition-all"
@@ -147,12 +143,12 @@ export default function FreelanceProposalGen({ cv }: FreelanceProposalGenProps) 
           {/* Custom Directions / Specific Guidance */}
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
-              <label className="block text-xs font-medium text-zinc-700">Custom Directions</label>
-              <span className="text-[10px] text-brand-ocean bg-brand-ocean-soft border border-brand-ocean/25 px-2 py-0.5 rounded-full font-medium">Optional</span>
+              <label className="block text-xs font-medium text-zinc-700">{t("prop.customLabel")}</label>
+              <span className="text-[10px] text-brand-ocean bg-brand-ocean-soft border border-brand-ocean/25 px-2 py-0.5 rounded-full font-medium">{t("cover.optional")}</span>
             </div>
             <textarea
               rows={3}
-              placeholder="e.g. Keep under 1200 characters, emphasize e-commerce experience, or offer a quick intro call..."
+              placeholder={t("prop.customPlaceholder")}
               value={customDirections}
               onChange={(e) => setCustomDirections(e.target.value)}
               className="w-full rounded-lg border border-zinc-200 px-3.5 py-2.5 text-sm text-zinc-800 placeholder:text-zinc-400 focus:border-brand-ocean focus:ring-2 focus:ring-brand-ocean/15 focus:outline-hidden transition-all"
@@ -175,12 +171,12 @@ export default function FreelanceProposalGen({ cv }: FreelanceProposalGenProps) 
             {loading ? (
               <>
                 <RefreshCw className="w-4 h-4 animate-spin" />
-                <span>Drafting proposal...</span>
+                <span>{t("prop.generatingBtn")}</span>
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4 text-brand-aqua" />
-                <span>Generate Proposal</span>
+                <span>{t("prop.generateBtn")}</span>
               </>
             )}
           </button>
@@ -190,21 +186,24 @@ export default function FreelanceProposalGen({ cv }: FreelanceProposalGenProps) 
         {/* Right Proposal results */}
         <div className="lg:col-span-7 space-y-5">
           {loading && (
-            <div className="bg-white border border-brand-mist p-10 rounded-2xl text-center space-y-4">
-              <div className="w-10 h-10 mx-auto border-2 border-zinc-200 border-t-brand-ocean rounded-full animate-spin" />
-              <div>
-                <h4 className="text-sm font-semibold text-brand-navy">Engineering your pitch</h4>
-                <p className="text-xs text-zinc-500 mt-1">Crafting opening hooks and matching relevant project proof...</p>
-              </div>
-            </div>
+            <AIProgressBar
+              title={`Drafting ${platform} Proposal`}
+              estimatedSeconds={6}
+              stages={[
+                "Analyzing client brief & deliverables...",
+                "Crafting attention-grabbing opening hook...",
+                "Mapping relevant projects from your CV...",
+                "Adding screening questions & bidding tips..."
+              ]}
+            />
           )}
 
           {!loading && !proposal && (
             <div className="border border-dashed border-brand-sand rounded-2xl p-12 text-center bg-white/60">
               <Zap className="w-8 h-8 text-zinc-300 mx-auto mb-3" />
-              <h4 className="text-sm font-semibold text-zinc-800">No proposal generated yet</h4>
+              <h4 className="text-sm font-semibold text-zinc-800">{t("prop.emptyTitle")}</h4>
               <p className="text-xs text-zinc-500 max-w-xs mx-auto mt-1 leading-relaxed">
-                Paste an Upwork brief or Fiverr inquiry in the form to generate a tailored pitch.
+                {t("prop.emptyDesc")}
               </p>
             </div>
           )}

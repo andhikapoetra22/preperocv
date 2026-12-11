@@ -10,15 +10,18 @@ import FreelanceProposalGen from "./components/FreelanceProposalGen";
 import InterviewPrep from "./components/InterviewPrep";
 import JobTracker from "./components/JobTracker";
 import Login from "./components/Login";
+import LandingPage from "./components/LandingPage";
 import { getSupabase, isSupabaseConfigured } from "./lib/supabase";
 import { saveUserCV, deleteUserCV, syncLocalCVsToDatabase } from "./lib/cvSync";
+import { useLanguage, LanguageSwitcher } from "./lib/i18n";
 import { 
-  LayoutDashboard, FileText, Sparkles, Send, Mic, Briefcase, 
-  User, CheckCircle, Menu, X, ArrowUpRight, ChevronLeft, ChevronRight,
+  LayoutDashboard, FileText, ScanSearch, Send, Mic, Briefcase, 
+  User, CheckCircle, Menu, X, ArrowUpRight, ChevronLeft, ChevronRight, ChevronDown, Check,
   Database, LogIn, LogOut, Cloud, RefreshCw, AlertCircle, ClipboardList
 } from "lucide-react";
 
 export default function App() {
+  const { t } = useLanguage();
   const [cvList, setCvList] = useState<CV[]>([]);
   const [activeCVId, setActiveCVId] = useState<string | null>(null);
   
@@ -82,13 +85,16 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
   const [guestMode, setGuestMode] = useState<boolean>(false);
+  const [showLoginScreen, setShowLoginScreen] = useState<boolean>(false);
   const [interviewJobDesc, setInterviewJobDesc] = useState<string>("");
 
   // Supabase & Authentication States
   const [supabaseSession, setSupabaseSession] = useState<any>(null);
   const [isSupabaseSetup, setIsSupabaseSetup] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [showCvDropdown, setShowCvDropdown] = useState(false);
   const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "success" | "error">("idle");
 
   // Post-login sync handler
@@ -139,11 +145,29 @@ export default function App() {
       return;
     }
 
-    // Get current session
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    // Check for OAuth error returned in URL query or hash
+    const params = new URLSearchParams(window.location.search);
+    const urlError = params.get("error_description") || params.get("error");
+    if (urlError) {
+      setAuthError(decodeURIComponent(urlError));
+      setShowLoginScreen(true);
+      window.history.replaceState(null, "", "/");
+    }
+
+    // Get current session (automatically exchanges PKCE ?code= when detectSessionInUrl is enabled)
+    supabase.auth.getSession().then(({ data: { session }, error }) => {
+      if (error) {
+        console.error("Supabase getSession error:", error);
+        setAuthError(error.message);
+        setShowLoginScreen(true);
+      }
       setSupabaseSession(session);
       setAuthLoading(false);
       if (session?.user) {
+        if (window.location.pathname.startsWith("/auth/callback")) {
+          window.history.replaceState(null, "", "/dashboard");
+          setActiveTabState("dashboard");
+        }
         handlePostLoginSync(session);
       } else {
         loadLocalStorage();
@@ -154,6 +178,11 @@ export default function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       setSupabaseSession(session);
       if (session?.user) {
+        setAuthError(null);
+        if (window.location.pathname.startsWith("/auth/callback") || window.location.search.includes("code=")) {
+          window.history.replaceState(null, "", "/dashboard");
+          setActiveTabState("dashboard");
+        }
         handlePostLoginSync(session);
       } else {
         loadLocalStorage();
@@ -302,40 +331,36 @@ export default function App() {
     }
   };
 
-  // Google Login popup launcher
+  // Standard browser-native PKCE Google OAuth redirect
   const handleGoogleLogin = async () => {
+    setAuthError(null);
     setGuestMode(false);
     const supabase = getSupabase();
-    if (!supabase) return;
+    if (!supabase) {
+      setAuthError("Supabase is not configured. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env.");
+      setShowLoginScreen(true);
+      return;
+    }
 
     setSyncStatus("syncing");
+    setAuthLoading(true);
     try {
-      const { data, error } = await supabase.auth.signInWithOAuth({
+      const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: window.location.origin + "/auth/callback",
-          skipBrowserRedirect: true
+          redirectTo: window.location.origin + "/auth/callback"
         }
       });
 
-      if (error || !data?.url) {
-        throw error || new Error("Failed to get authorization URL");
-      }
-
-      // Open Google OAuth popup window
-      const authWindow = window.open(
-        data.url,
-        "google_oauth_popup",
-        "width=600,height=700,status=no,resizable=yes,scrollbars=yes"
-      );
-
-      if (!authWindow) {
-        alert("Popup was blocked! Please allow popups for this site to sign in with Google.");
-        setSyncStatus("idle");
+      if (error) {
+        throw error;
       }
     } catch (err: any) {
       console.error("Google login initiation error:", err);
+      setAuthError(err?.message || "Failed to start Google Sign-In. Check your Supabase Google provider settings.");
+      setShowLoginScreen(true);
       setSyncStatus("error");
+      setAuthLoading(false);
     }
   };
 
@@ -355,10 +380,9 @@ export default function App() {
     }
   };
 
-  // Select active CV
+  // Select active CV (stay on current page)
   const handleSelectCV = (id: string) => {
     setActiveCVId(id);
-    setActiveTab("editor");
   };
 
   // Add new CV
@@ -402,6 +426,20 @@ export default function App() {
     }
   };
 
+  // Rename CV
+  const handleRenameCV = (id: string, newName: string) => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    const updated = cvList.map(c =>
+      c.id === id ? { ...c, name: trimmed, updatedAt: new Date().toISOString() } : c
+    );
+    saveCVList(updated);
+    const renamed = updated.find(c => c.id === id);
+    if (supabaseSession?.user && renamed) {
+      saveUserCV(renamed);
+    }
+  };
+
   // Update active CV values
   const handleUpdateActiveCV = (updatedCV: CV) => {
     const updated = cvList.map(c => c.id === updatedCV.id ? updatedCV : c);
@@ -420,24 +458,40 @@ ${notes || "Practice standard behavioral and technical questions for this role."
   };
 
   const tabs = [
-    { id: "dashboard", name: "Overview", group: "Workspace", icon: LayoutDashboard },
-    { id: "editor", name: "Resume Architect", group: "Workspace", icon: FileText },
-    { id: "tailor", name: "AI CV Matching", group: "AI Copilot", icon: Sparkles },
-    { id: "cover-letter", name: "Cover Letters", group: "AI Copilot", icon: Send },
-    { id: "proposals", name: "Upwork Proposals", group: "AI Copilot", icon: Briefcase },
-    { id: "tracker", name: "Job Tracker", group: "Pipeline", icon: ClipboardList },
-    { id: "interview", name: "Mock Interviews", group: "Pipeline", icon: Mic }
+    { id: "dashboard", name: t("nav.dashboard"), group: "workspace", groupLabel: t("group.workspace"), icon: LayoutDashboard },
+    { id: "editor", name: t("nav.editor"), group: "workspace", groupLabel: t("group.workspace"), icon: FileText },
+    { id: "tailor", name: t("nav.tailor"), group: "copilot", groupLabel: t("group.copilot"), icon: ScanSearch },
+    { id: "cover-letter", name: t("nav.cover-letter"), group: "copilot", groupLabel: t("group.copilot"), icon: Send },
+    { id: "proposals", name: t("nav.proposals"), group: "copilot", groupLabel: t("group.copilot"), icon: Briefcase },
+    { id: "tracker", name: t("nav.tracker"), group: "pipeline", groupLabel: t("group.pipeline"), icon: ClipboardList },
+    { id: "interview", name: t("nav.interview"), group: "pipeline", groupLabel: t("group.pipeline"), icon: Mic }
   ];
 
-  const navGroups = ["Workspace", "AI Copilot", "Pipeline"];
+  const navGroups = [
+    { id: "workspace", label: t("group.workspace") },
+    { id: "copilot", label: t("group.copilot") },
+    { id: "pipeline", label: t("group.pipeline") }
+  ];
   const activeTabMeta = tabs.find(t => t.id === activeTab) || tabs[0];
 
   if (!supabaseSession?.user && !guestMode) {
+    if (!showLoginScreen) {
+      return (
+        <LandingPage
+          onOpenLogin={() => setShowLoginScreen(true)}
+        />
+      );
+    }
     return (
       <Login 
         onGoogleLogin={handleGoogleLogin}
-        onContinueAsGuest={() => setGuestMode(true)}
+        onContinueAsGuest={() => {
+          setGuestMode(true);
+          setActiveTab("dashboard");
+        }}
+        onBackToLanding={() => setShowLoginScreen(false)}
         authLoading={authLoading}
+        authError={authError}
         isSupabaseSetup={isSupabaseSetup}
       />
     );
@@ -459,9 +513,14 @@ ${notes || "Practice standard behavioral and technical questions for this role."
             onClick={() => setActiveTab("dashboard")}
             className="flex items-center gap-2.5 min-w-0 text-left"
           >
-            <div className="w-7 h-7 bg-brand-navy rounded-lg flex items-center justify-center text-white shrink-0 shadow-2xs">
-              <Sparkles className="w-3.5 h-3.5 text-brand-aqua" />
-            </div>
+            <span
+              aria-hidden="true"
+              className="w-6 h-7 rounded-[3px] border border-brand-navy/25 bg-brand-canvas flex flex-col justify-center gap-1 px-1 shrink-0"
+            >
+              <span className="block h-[2px] w-full bg-brand-navy" />
+              <span className="block h-[2px] w-2/3 bg-brand-ocean" />
+              <span className="block h-[2px] w-full bg-brand-sand" />
+            </span>
             {sidebarExpanded && (
               <div className="min-w-0">
                 <div className="font-semibold text-brand-navy tracking-[-0.02em] text-sm leading-none">
@@ -501,13 +560,13 @@ ${notes || "Practice standard behavioral and technical questions for this role."
         {/* Grouped Sidebar Navigation */}
         <nav className="flex-1 py-4 px-2.5 overflow-y-auto space-y-5">
           {navGroups.map((group) => (
-            <div key={group} className="space-y-1">
+            <div key={group.id} className="space-y-1">
               {sidebarExpanded && (
                 <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                  {group}
+                  {group.label}
                 </div>
               )}
-              {tabs.filter(t => t.group === group).map((tab) => {
+              {tabs.filter(tab => tab.group === group.id).map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
                 return (
@@ -547,19 +606,19 @@ ${notes || "Practice standard behavioral and technical questions for this role."
           {sidebarExpanded ? (
             <div className="rounded-xl bg-brand-canvas border border-brand-mist p-3 space-y-2">
               <div className="flex items-center justify-between text-[11px]">
-                <span className="font-semibold text-brand-navy">ATS Engine</span>
+                <span className="font-semibold text-brand-navy">{t("app.atsEngine")}</span>
                 <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  Active
+                  {t("app.active")}
                 </span>
               </div>
               <div className="flex items-center justify-between text-[11px] text-zinc-500">
-                <span>Storage</span>
-                <span className="font-medium text-zinc-700">{isSupabaseSetup && supabaseSession?.user ? "Cloud Sync" : "Local Browser"}</span>
+                <span>{t("app.storage")}</span>
+                <span className="font-medium text-zinc-700">{isSupabaseSetup && supabaseSession?.user ? t("app.cloudSync") : t("app.localBrowser")}</span>
               </div>
             </div>
           ) : (
-            <div className="flex justify-center" title="ATS Engine Active">
+            <div className="flex justify-center" title={t("app.atsEngine")}>
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
             </div>
           )}
@@ -585,36 +644,76 @@ ${notes || "Practice standard behavioral and technical questions for this role."
               </button>
 
               <div className="flex lg:hidden items-center gap-2">
-                <div className="w-6 h-6 bg-brand-navy rounded-md flex items-center justify-center">
-                  <Sparkles className="w-3 h-3 text-brand-aqua" />
-                </div>
+                <span
+                  aria-hidden="true"
+                  className="w-5 h-6 rounded-[3px] border border-brand-navy/25 bg-brand-canvas flex flex-col justify-center gap-0.5 px-1 shrink-0"
+                >
+                  <span className="block h-[1.5px] w-full bg-brand-navy" />
+                  <span className="block h-[1.5px] w-2/3 bg-brand-ocean" />
+                  <span className="block h-[1.5px] w-full bg-brand-sand" />
+                </span>
                 <span className="font-semibold text-sm text-brand-navy tracking-tight">Prepero</span>
               </div>
 
               <div className="hidden lg:flex items-center gap-2 text-xs min-w-0">
-                <span className="text-zinc-400 font-medium">{activeTabMeta.group}</span>
+                <span className="text-zinc-400 font-medium">{activeTabMeta.groupLabel}</span>
                 <ChevronRight className="w-3.5 h-3.5 text-zinc-300 shrink-0" />
                 <span className="font-semibold text-brand-navy truncate">{activeTabMeta.name}</span>
               </div>
             </div>
 
-            {/* Right: Active CV Switcher + Sync + Account */}
+            {/* Right: Active CV Switcher + Sync + Language Switcher (left of Sign in) + Account */}
             <div className="flex items-center gap-2.5 shrink-0">
               {activeCV && (
-                <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-brand-canvas border border-brand-mist rounded-lg hover:border-brand-ocean/40 transition-colors">
-                  <FileText className="w-3.5 h-3.5 text-brand-ocean shrink-0" />
-                  <span className="text-[11px] text-zinc-400 font-medium select-none shrink-0">CV:</span>
-                  <select
-                    value={activeCVId || ""}
-                    onChange={(e) => setActiveCVId(e.target.value)}
-                    className="bg-transparent border-none text-xs font-semibold text-brand-navy focus:ring-0 focus:outline-hidden cursor-pointer max-w-[240px] pr-1 truncate"
+                <div className="relative hidden md:block">
+                  <button
+                    type="button"
+                    onClick={() => setShowCvDropdown(!showCvDropdown)}
+                    className="h-8 inline-flex items-center gap-2 px-3 bg-white hover:bg-brand-canvas border border-[#dce0e6] hover:border-brand-ocean/50 rounded-lg transition-colors shadow-[0_1px_2px_rgba(1,12,30,0.02)]"
                   >
-                    {cvList.map((c) => (
-                      <option key={c.id} value={c.id} className="text-zinc-800 font-medium bg-white">
-                        {c.name || "Untitled Profile"}
-                      </option>
-                    ))}
-                  </select>
+                    <FileText className="w-3.5 h-3.5 text-brand-ocean shrink-0" />
+                    <span className="text-xs font-medium text-brand-navy max-w-[200px] truncate leading-none">
+                      {activeCV.name || t("app.untitledProfile")}
+                    </span>
+                    <ChevronDown className={`w-3.5 h-3.5 text-zinc-400 shrink-0 transition-transform duration-150 ${showCvDropdown ? "rotate-180 text-brand-ocean" : ""}`} />
+                  </button>
+
+                  {showCvDropdown && (
+                    <>
+                      <div
+                        className="fixed inset-0 z-40"
+                        onClick={() => setShowCvDropdown(false)}
+                      />
+                      <div className="absolute right-0 mt-1.5 w-64 bg-white border border-brand-mist rounded-xl shadow-lg shadow-brand-navy/5 py-1.5 z-50">
+                        <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 border-b border-brand-mist/70 mb-1">
+                          {t("app.activeCv")}
+                        </div>
+                        <div className="max-h-60 overflow-y-auto px-1.5 space-y-0.5">
+                          {cvList.map((c) => {
+                            const selected = c.id === activeCVId;
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                onClick={() => {
+                                  setActiveCVId(c.id);
+                                  setShowCvDropdown(false);
+                                }}
+                                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs text-left transition-colors ${
+                                  selected
+                                    ? "bg-brand-ocean-soft text-brand-navy font-semibold"
+                                    : "text-zinc-600 hover:bg-brand-canvas hover:text-brand-navy font-medium"
+                                }`}
+                              >
+                                <span className="truncate">{c.name || t("app.untitledProfile")}</span>
+                                {selected && <Check className="w-3.5 h-3.5 text-brand-ocean shrink-0" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -624,23 +723,26 @@ ${notes || "Practice standard behavioral and technical questions for this role."
                   {syncStatus === "syncing" && (
                     <>
                       <RefreshCw className="w-3 h-3 text-brand-ocean animate-spin" />
-                      <span className="text-zinc-600">Syncing</span>
+                      <span className="text-zinc-600">{t("app.syncing")}</span>
                     </>
                   )}
                   {syncStatus === "success" && (
                     <>
                       <Cloud className="w-3 h-3 text-emerald-600" />
-                      <span className="text-emerald-700">Synced</span>
+                      <span className="text-emerald-700">{t("app.synced")}</span>
                     </>
                   )}
                   {syncStatus === "error" && (
                     <>
                       <AlertCircle className="w-3 h-3 text-rose-600" />
-                      <span className="text-rose-700">Sync Error</span>
+                      <span className="text-rose-700">{t("app.syncError")}</span>
                     </>
                   )}
                 </div>
               )}
+
+              {/* Language Switcher - positioned directly to the left of the Sign in / Account button */}
+              <LanguageSwitcher />
 
               {!isSupabaseSetup ? (
                 <div 
@@ -648,7 +750,7 @@ ${notes || "Practice standard behavioral and technical questions for this role."
                   title="Supabase credentials not configured. Changes are saved locally in your browser."
                 >
                   <Database className="w-3 h-3 text-brand-ocean" />
-                  <span>Local</span>
+                  <span>{t("app.local")}</span>
                 </div>
               ) : authLoading ? (
                 <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-zinc-50 border border-brand-mist rounded-lg text-xs text-zinc-400">
@@ -676,7 +778,7 @@ ${notes || "Practice standard behavioral and technical questions for this role."
                       />
                       <div className="absolute right-0 mt-2 w-56 bg-white border border-brand-mist rounded-xl shadow-lg shadow-zinc-900/5 py-1.5 z-50">
                         <div className="px-3.5 py-2.5 border-b border-brand-mist/70">
-                          <p className="text-[11px] text-zinc-400 font-medium">Signed in as</p>
+                          <p className="text-[11px] text-zinc-400 font-medium">{t("app.signedInAs")}</p>
                           <p className="text-xs font-semibold text-brand-navy truncate mt-0.5" title={supabaseSession.user.email}>
                             {supabaseSession.user.email}
                           </p>
@@ -690,7 +792,7 @@ ${notes || "Practice standard behavioral and technical questions for this role."
                             className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg transition-colors text-left cursor-pointer"
                           >
                             <LogOut className="w-3.5 h-3.5" />
-                            <span>Sign out</span>
+                            <span>{t("app.signOut")}</span>
                           </button>
                         </div>
                       </div>
@@ -703,7 +805,7 @@ ${notes || "Practice standard behavioral and technical questions for this role."
                   className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-navy hover:bg-brand-navy-hover text-white rounded-lg text-xs font-medium transition-colors cursor-pointer"
                 >
                   <LogIn className="w-3.5 h-3.5" />
-                  <span>Sign in</span>
+                  <span>{t("app.signIn")}</span>
                 </button>
               )}
             </div>
@@ -714,7 +816,7 @@ ${notes || "Practice standard behavioral and technical questions for this role."
             <div className="lg:hidden bg-white border-t border-brand-mist py-3 px-4 space-y-3 shadow-sm">
               {activeCV && (
                 <div className="flex items-center justify-between gap-2 px-3 py-2 bg-brand-canvas border border-brand-mist rounded-lg md:hidden">
-                  <span className="text-xs text-zinc-500 font-medium shrink-0">Active CV:</span>
+                  <span className="text-xs text-zinc-500 font-medium shrink-0">{t("app.activeCv")}</span>
                   <select
                     value={activeCVId || ""}
                     onChange={(e) => setActiveCVId(e.target.value)}
@@ -722,18 +824,18 @@ ${notes || "Practice standard behavioral and technical questions for this role."
                   >
                     {cvList.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name || "Untitled Profile"}
+                        {c.name || t("app.untitledProfile")}
                       </option>
                     ))}
                   </select>
                 </div>
               )}
               {navGroups.map((group) => (
-                <div key={group} className="space-y-0.5">
+                <div key={group.id} className="space-y-0.5">
                   <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                    {group}
+                    {group.label}
                   </div>
-                  {tabs.filter(t => t.group === group).map((tab) => {
+                  {tabs.filter(tab => tab.group === group.id).map((tab) => {
                     const Icon = tab.icon;
                     const isActive = activeTab === tab.id;
                     return (
@@ -772,6 +874,7 @@ ${notes || "Practice standard behavioral and technical questions for this role."
                 onAddCV={handleAddCV}
                 onDuplicateCV={handleDuplicateCV}
                 onDeleteCV={handleDeleteCV}
+                onRenameCV={handleRenameCV}
                 onNavigateToTab={(tab) => setActiveTab(tab)}
               />
             )}
@@ -816,13 +919,13 @@ ${notes || "Practice standard behavioral and technical questions for this role."
         {/* Subtle SaaS Footer */}
         <footer className="border-t border-brand-mist py-3.5 text-xs text-zinc-400 no-print mt-auto bg-white/60">
           <div className="max-w-6xl mx-auto px-5 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2">
-            <p>© 2026 Prepero · Career Copilot & ATS Architect</p>
+            <p>{t("app.footerCopy")}</p>
             <div className="flex items-center gap-3 text-[11px]">
-              <span className="text-zinc-500">Client-Side Privacy</span>
+              <span className="text-zinc-500">{t("app.clientPrivacy")}</span>
               <span className="text-zinc-300">·</span>
               <span className="text-zinc-600 font-medium flex items-center gap-1">
                 <CheckCircle className="w-3 h-3 text-emerald-500" />
-                <span>ATS Standard</span>
+                <span>{t("app.atsStandard")}</span>
               </span>
             </div>
           </div>

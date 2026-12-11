@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import ReactMarkdown from "react-markdown";
 import { CV, MockQuestion, InterviewFeedback } from "../types";
+import { useLanguage } from "../lib/i18n";
+import AIProgressBar from "./AIProgressBar";
 import { 
   Sparkles, Mic, MicOff, MessageSquare, RefreshCw, Send, CheckCircle, 
   HelpCircle, ChevronRight, Play, AlertCircle, Award, AwardIcon, Star 
@@ -36,6 +38,7 @@ interface InterviewPrepProps {
 }
 
 export default function InterviewPrep({ cv, defaultJobDescription = "" }: InterviewPrepProps) {
+  const { t, lang } = useLanguage();
   const [jobDescription, setJobDescription] = useState(defaultJobDescription);
   const [generating, setGenerating] = useState(false);
   const [questions, setQuestions] = useState<MockQuestion[]>([]);
@@ -202,7 +205,7 @@ export default function InterviewPrep({ cv, defaultJobDescription = "" }: Interv
       const res = await fetch("/api/generate-questions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jobDescription, cv })
+        body: JSON.stringify({ jobDescription, cv, language: lang })
       });
       const data = await res.json();
       if (!res.ok) {
@@ -344,108 +347,132 @@ export default function InterviewPrep({ cv, defaultJobDescription = "" }: Interv
   return (
     <div className="space-y-6">
       {/* SaaS Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-brand-mist">
-        <div className="space-y-1">
-          <h2 className="text-xl sm:text-2xl font-semibold text-brand-navy tracking-[-0.02em]">
-            Mock Interview Simulator
-          </h2>
-          <p className="text-xs text-zinc-500">
-            Practice role-specific behavioral and technical questions via voice or text with instant coaching feedback.
-          </p>
-        </div>
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-brand-mist rounded-lg text-xs self-start sm:self-auto shrink-0">
-          <Mic className="w-3.5 h-3.5 text-brand-ocean" />
-          <span className="text-zinc-500">Profile:</span>
-          <span className="font-semibold text-brand-navy truncate max-w-[180px]">{cv.name || "Untitled CV"}</span>
-        </div>
+      <div className="pb-5 border-b border-brand-mist space-y-1">
+        <h2 className="text-xl sm:text-2xl font-semibold text-brand-navy tracking-[-0.02em]">
+          {t("interview.title")}
+        </h2>
+        <p className="text-xs text-zinc-500">
+          {t("interview.subtitle")}
+        </p>
       </div>
 
       {questions.length === 0 ? (
         generating ? (
-          /* High Fidelity Recruiting Loader Screen */
-          <div className="bg-white border border-gray-100 p-8 rounded-xl shadow-xs max-w-2xl text-center space-y-6 animate-in fade-in zoom-in-95 duration-300">
-            <div className="relative flex justify-center py-4">
-              {/* Outer pulsing light */}
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="w-24 h-24 bg-zinc-50 rounded-full animate-ping opacity-60" />
+          /* SaaS Progress Loader Screen */
+          <div className="max-w-2xl space-y-4">
+            <AIProgressBar
+              title={lang === "id" ? "Menyusun Pertanyaan Wawancara" : "Generating Custom Interview Panel"}
+              estimatedSeconds={7}
+              stages={LOADING_STAGES}
+            />
+            <div className="bg-white border border-brand-mist rounded-xl p-5 space-y-2 shadow-[0_1px_2px_rgba(1,12,30,0.03)]">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-brand-ocean">
+                <Star className="w-3.5 h-3.5" />
+                <span>{lang === "id" ? "Tips Persiapan Wawancara" : "Career Coach Pro-Tip"}</span>
               </div>
-              {/* Inner rotating ring */}
-              <div className="relative w-20 h-20 flex items-center justify-center rounded-full border-4 border-zinc-200 border-t-black animate-spin" />
-              {/* Center icon */}
-              <div className="absolute inset-0 flex items-center justify-center">
-                <Sparkles className="w-8 h-8 text-brand-navy " />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <h4 className="text-base font-bold text-gray-900">
-                Generating Custom Interview Panel...
-              </h4>
-              <div className="flex justify-center items-center gap-2 text-brand-navy font-medium text-xs h-5">
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                <span>{LOADING_STAGES[loadingStage]}</span>
-              </div>
-            </div>
-
-            {/* Static Progress Indicator */}
-            <div className="w-full max-w-md mx-auto bg-gray-100 h-2 rounded-full overflow-hidden">
-              <div 
-                className="bg-brand-navy h-full rounded-full transition-all duration-500 ease-out"
-                style={{ width: `${((loadingStage + 1) / LOADING_STAGES.length) * 100}%` }}
-              />
-            </div>
-
-            {/* Educational / Career Coach Tip Carousel */}
-            <div className="max-w-md mx-auto bg-slate-50/70 border border-slate-200/50 rounded-xl p-5 text-left space-y-2 relative overflow-hidden min-h-[92px]">
-              <div className="flex items-center gap-1.5 text-[10px] font-bold text-brand-navy uppercase tracking-wider">
-                <Star className="w-3.5 h-3.5 fill-zinc-100" />
-                <span>Career Coach Pro-Tip</span>
-              </div>
-              <p className="text-xs text-gray-700 leading-relaxed font-medium transition-all duration-500">
+              <p className="text-xs text-zinc-600 leading-relaxed">
                 "{COACHING_TIPS[coachingTip]}"
               </p>
             </div>
-            
-            <p className="text-[10px] text-gray-400">
-              This process typically takes less than 10 seconds. Your AI assistant is mapping 5 premium technical & situational interview questions specifically tailored to your CV's professional highlights.
-            </p>
           </div>
         ) : (
-          /* Configuration Stage */
-          <div className="bg-white border border-brand-mist p-6 rounded-2xl shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-5 max-w-2xl">
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-zinc-700">
-                Target Job Posting Description
-              </label>
-              <p className="text-[11px] text-zinc-400">Questions are tailored to match these requirements and your active CV.</p>
-              <textarea
-                rows={8}
-                placeholder="Paste the target job requirements or responsibilities here..."
-                value={jobDescription}
-                onChange={(e) => setJobDescription(e.target.value)}
-                className="w-full rounded-lg border border-zinc-200 px-3.5 py-2.5 text-sm text-zinc-800 placeholder:text-zinc-400 focus:border-brand-ocean focus:ring-2 focus:ring-brand-ocean/15 focus:outline-hidden transition-all"
-              />
+          /* Configuration Stage + What to Expect Guide */
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 bg-white border border-brand-mist rounded-xl shadow-[0_1px_2px_rgba(1,12,30,0.03)] overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-brand-mist bg-[#fbfcfd] flex items-center gap-2">
+                <Mic className="w-4 h-4 text-brand-ocean" />
+                <span className="text-xs font-semibold text-brand-navy">
+                  {lang === "id" ? "Konfigurasi Sesi Wawancara" : "Interview Setup"}
+                </span>
+              </div>
+              <div className="p-5 sm:p-6 space-y-5">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-zinc-700">
+                    {t("interview.jobDescLabel")}
+                  </label>
+                  <p className="text-[11px] text-zinc-400">{t("interview.jobDescHint")}</p>
+                  <textarea
+                    rows={8}
+                    placeholder={t("interview.jobDescPlaceholder")}
+                    value={jobDescription}
+                    onChange={(e) => setJobDescription(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-200 px-3.5 py-2.5 text-sm text-zinc-800 placeholder:text-zinc-400 focus:border-brand-ocean focus:ring-2 focus:ring-brand-ocean/15 focus:outline-hidden transition-all"
+                  />
+                </div>
+
+                {evalError && (
+                  <div className="bg-rose-50 border border-rose-200/70 p-3.5 rounded-xl flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <h4 className="text-xs font-semibold text-rose-900">Generation Failed</h4>
+                      <p className="text-xs text-rose-700 leading-relaxed">{evalError}</p>
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleGenerateQuestions}
+                  disabled={generating || !jobDescription}
+                  className="bg-brand-navy hover:bg-brand-navy-hover disabled:opacity-40 text-white font-medium py-2.5 px-5 rounded-xl text-[13px] transition-colors inline-flex items-center justify-center gap-2"
+                >
+                  <Play className="w-4 h-4 text-brand-aqua" />
+                  <span>{t("interview.startBtn")}</span>
+                </button>
+              </div>
             </div>
 
-            {evalError && (
-              <div className="bg-rose-50 border border-rose-200/70 p-3.5 rounded-xl flex items-start gap-2.5">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                <div className="space-y-0.5">
-                  <h4 className="text-xs font-semibold text-rose-900">Generation Failed</h4>
-                  <p className="text-xs text-rose-700 leading-relaxed">{evalError}</p>
-                </div>
+            {/* Brief Steps: What to Expect */}
+            <div className="lg:col-span-5 bg-white border border-brand-mist rounded-xl shadow-[0_1px_2px_rgba(1,12,30,0.03)] overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-brand-mist bg-[#fbfcfd] flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-brand-ocean" />
+                <span className="text-xs font-semibold text-brand-navy">
+                  {lang === "id" ? "Alur Simulasi Wawancara" : "What to Expect"}
+                </span>
               </div>
-            )}
-
-            <button
-              type="button"
-              onClick={handleGenerateQuestions}
-              disabled={generating || !jobDescription}
-              className="bg-brand-navy hover:bg-brand-navy-hover disabled:opacity-40 text-white font-medium py-2.5 px-5 rounded-xl text-[13px] transition-colors inline-flex items-center justify-center gap-2"
-            >
-              <Play className="w-4 h-4" />
-              <span>Begin Mock Interview</span>
-            </button>
+              <div className="p-5 space-y-4">
+                {[
+                  {
+                    step: "01",
+                    title: lang === "id" ? "5 Pertanyaan Spesifik Posisi" : "5 Tailored Questions",
+                    desc: lang === "id"
+                      ? "AI menyusun kombinasi pertanyaan behavioral dan teknis dari CV aktif serta deskripsi lowongan Anda."
+                      : "AI generates a mix of behavioral and technical questions mapped to your active CV and target role."
+                  },
+                  {
+                    step: "02",
+                    title: lang === "id" ? "Jawab via Teks atau Suara" : "Answer via Text or Voice",
+                    desc: lang === "id"
+                      ? "Ketik jawaban atau gunakan mikrofon secara real-time, lengkap dengan tombol Tips Coach (metode STAR)."
+                      : "Type your response or use live microphone transcription, with optional STAR Coach Tips for guidance."
+                  },
+                  {
+                    step: "03",
+                    title: lang === "id" ? "Penilaian & Contoh Jawaban Instan" : "Instant Grading & Model Answer",
+                    desc: lang === "id"
+                      ? "Setiap jawaban langsung dinilai (0–100) disertai kritik membangun dan contoh jawaban ideal."
+                      : "Receive an immediate score (0–100), constructive recruiter feedback, and a polished sample answer."
+                  },
+                  {
+                    step: "04",
+                    title: lang === "id" ? "Ringkasan Evaluasi Akhir" : "Executive Summary Report",
+                    desc: lang === "id"
+                      ? "Di akhir sesi, dapatkan skor keseluruhan, kekuatan utama, dan rencana perbaikan sebelum wawancara asli."
+                      : "Finish with an overall readiness score, top strengths, and prioritized action items."
+                  }
+                ].map((item) => (
+                  <div key={item.step} className="flex items-start gap-3">
+                    <span className="w-6 h-6 rounded-md bg-brand-ocean-soft text-brand-ocean font-mono text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                      {item.step}
+                    </span>
+                    <div className="space-y-0.5 min-w-0">
+                      <h4 className="text-xs font-semibold text-brand-navy">{item.title}</h4>
+                      <p className="text-[11px] text-zinc-500 leading-relaxed">{item.desc}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )
       ) : showSummary ? (
@@ -634,224 +661,239 @@ export default function InterviewPrep({ cv, defaultJobDescription = "" }: Interv
         /* Active Interview Simulator Session Stage */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Question / Answer Console */}
-          <div className="lg:col-span-6 bg-white border border-gray-100 p-6 rounded-xl shadow-xs space-y-6">
-            {/* Progress indicators */}
-            <div className="flex justify-between items-center pb-3 border-b border-gray-100 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-              <span>Question {currentQuestionIndex + 1} of {questions.length}</span>
-              <button 
+          <div className="lg:col-span-6 bg-white border border-brand-mist rounded-xl shadow-[0_1px_2px_rgba(1,12,30,0.03)] overflow-hidden">
+            {/* Framed SaaS Card Header */}
+            <div className="px-5 py-3.5 border-b border-brand-mist bg-[#fbfcfd] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-brand-ocean-soft text-brand-ocean text-[11px] font-semibold tabular-nums">
+                  {currentQuestionIndex + 1} / {questions.length}
+                </span>
+                <span className="text-xs font-semibold text-brand-navy">
+                  {lang === "id" ? "Pertanyaan Wawancara" : "Interviewer Question"}
+                </span>
+              </div>
+              <button
+                type="button"
                 onClick={() => {
                   setQuestions([]);
                   setFeedback(null);
                   setUserAnswer("");
                 }}
-                className="text-[10px] text-brand-navy hover:underline hover:text-brand-navy"
+                className="text-xs font-medium text-zinc-500 hover:text-rose-600 transition-colors"
               >
-                Reset Interview
+                {lang === "id" ? "Ulangi Sesi" : "Reset Interview"}
               </button>
             </div>
 
-            {/* AI Question display */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="bg-zinc-50 text-brand-navy border border-zinc-200 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md">
-                  Interviewer Question
-                </span>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider select-none">
-                    Coach Tip
+            <div className="p-5 sm:p-6 space-y-5">
+              {/* AI Question display */}
+              <div className="space-y-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-brand-ocean bg-brand-ocean-soft border border-brand-ocean/20 px-2.5 py-0.5 rounded-full">
+                    <Sparkles className="w-3 h-3" />
+                    <span>{lang === "id" ? "Pertanyaan AI" : "AI Prompt"}</span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowCoachTip(!showCoachTip)}
-                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                      showCoachTip ? "bg-brand-navy" : "bg-gray-200"
-                    }`}
-                  >
-                    <span
-                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs ring-0 transition duration-200 ease-in-out ${
-                        showCoachTip ? "translate-x-4" : "translate-x-0"
-                      }`}
-                    />
-                  </button>
-                </div>
-              </div>
-              <h4 className="text-base font-bold text-gray-900 leading-relaxed">
-                "{activeQuestion.question}"
-              </h4>
-
-              {/* Best practice tip dropdown / box */}
-              {showCoachTip && (
-                <div className="bg-zinc-50 border border-zinc-200 p-3.5 rounded-lg text-xs text-brand-navy space-y-1 animate-in slide-in- duration-200">
-                  <strong className="flex items-center gap-1">
-                    <Star className="w-3.5 h-3.5 text-brand-navy" />
-                    <span>Coach Tip / Focus Points:</span>
-                  </strong>
-                  <p className="text-gray-700 leading-relaxed">{activeQuestion.bestPracticeTip}</p>
-                </div>
-              )}
-            </div>
-
-            {/* Answer typing and voice box */}
-            <div className="space-y-4 pt-2">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-3">
-                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                  How would you like to answer?
-                </label>
-                
-                {/* Selector tabs */}
-                <div className="inline-flex rounded-lg p-1 bg-slate-100/80 border border-slate-200/50 self-start sm:self-auto">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      stopSpeechRecognition();
-                      setInputMode("text");
-                    }}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                      inputMode === "text"
-                        ? "bg-white text-slate-800 shadow-xs"
-                        : "text-slate-500 hover:text-slate-800"
-                    }`}
-                  >
-                    <MessageSquare className="w-3.5 h-3.5 text-brand-navy" />
-                    <span>Type Answer</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInputMode("speak");
-                    }}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                      inputMode === "speak"
-                        ? "bg-white text-slate-800 shadow-xs"
-                        : "text-slate-500 hover:text-slate-800"
-                    }`}
-                  >
-                    <Mic className="w-3.5 h-3.5 text-brand-navy" />
-                    <span>Speak Answer</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Input view based on selection */}
-              {inputMode === "text" ? (
-                <div className="space-y-2 animate-in fade-in duration-200">
-                  <textarea
-                    rows={6}
-                    value={userAnswer}
-                    onChange={(e) => setUserAnswer(e.target.value)}
-                    placeholder="Type your response using STAR methodology (Situation, Task, Action, Result) here..."
-                    className="w-full bg-slate-50/50 rounded-lg border border-gray-200 p-3 text-sm focus:border-brand-ocean focus:outline-hidden leading-relaxed font-sans"
-                  />
-                </div>
-              ) : (
-                <div className="space-y-4 bg-slate-50/60 border border-slate-200/60 p-5 rounded-xl text-center animate-in fade-in duration-200">
-                  {/* Speech Error Banner */}
-                  {speechError && (
-                    <div className="p-3 bg-zinc-50 text-brand-navy border border-zinc-200 rounded-lg text-[11px] flex items-center gap-1.5 text-left">
-                      <AlertCircle className="w-4 h-4 shrink-0" />
-                      <span>{speechError}</span>
-                    </div>
-                  )}
-
-                  <div className="flex flex-col items-center justify-center space-y-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-medium text-zinc-500 select-none">
+                      {lang === "id" ? "Tips Coach" : "Coach Tip"}
+                    </span>
                     <button
                       type="button"
-                      onClick={toggleRecording}
-                      className={`relative flex items-center justify-center w-16 h-16 rounded-full transition-all duration-300 cursor-pointer ${
-                        isRecording 
-                          ? "bg-brand-navy text-white ring-4 ring-zinc-900/15  scale-105" 
-                          : "bg-brand-navy hover:bg-brand-navy text-white hover:scale-105 shadow-md shadow-zinc-900/5"
+                      onClick={() => setShowCoachTip(!showCoachTip)}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                        showCoachTip ? "bg-brand-ocean" : "bg-brand-mist"
                       }`}
                     >
-                      {isRecording ? (
-                        <MicOff className="w-7 h-7" />
-                      ) : (
-                        <Mic className="w-7 h-7" />
-                      )}
+                      <span
+                        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs ring-0 transition duration-200 ease-in-out ${
+                          showCoachTip ? "translate-x-4" : "translate-x-0"
+                        }`}
+                      />
                     </button>
-                    <div>
-                      <h5 className="text-xs font-bold text-slate-800">
-                        {isRecording ? "Recording Active" : "Click to Speak"}
-                      </h5>
-                      <p className="text-[10px] text-slate-500 mt-1">
-                        {isRecording ? "Recording voice audio. Start speaking now..." : "Click to start recording your response using your microphone."}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Realtime voice accumulator box */}
-                  <div className="space-y-1.5 text-left bg-white border border-slate-100 p-4 rounded-lg">
-                    <div className="flex justify-between items-center">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                        Live Transcription Preview
-                      </span>
-                      {userAnswer && (
-                        <button
-                          type="button"
-                          onClick={() => setUserAnswer("")}
-                          className="text-[10px] text-brand-navy hover:underline font-semibold cursor-pointer"
-                        >
-                          Clear Text
-                        </button>
-                      )}
-                    </div>
-                    {userAnswer ? (
-                      <p className="text-xs text-slate-700 leading-relaxed font-medium">
-                        {userAnswer}
-                      </p>
-                    ) : (
-                      <p className="text-xs text-slate-400 italic">
-                        Spoken text will appear here in real-time as you speak...
-                      </p>
-                    )}
                   </div>
                 </div>
-              )}
-            </div>
 
-            {/* Submit Actions */}
-            <div className="flex gap-3 justify-end">
-              <button
-                type="button"
-                onClick={handleSubmitAnswer}
-                disabled={evaluating || !userAnswer}
-                className="bg-brand-navy hover:bg-brand-navy disabled:opacity-50 text-white text-xs font-bold px-5 py-2.5 rounded-lg transition flex items-center gap-1.5 shadow-xs"
-              >
-                {evaluating ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Grading answer...</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Submit & Evaluate Answer</span>
-                  </>
+                <h4 className="text-[15px] font-semibold text-brand-navy leading-relaxed">
+                  "{activeQuestion.question}"
+                </h4>
+
+                {/* Best practice tip dropdown / box */}
+                {showCoachTip && (
+                  <div className="bg-brand-ocean-soft/60 border border-brand-ocean/20 p-3.5 rounded-xl text-xs space-y-1">
+                    <div className="flex items-center gap-1.5 font-semibold text-brand-ocean">
+                      <Star className="w-3.5 h-3.5 shrink-0" />
+                      <span>{lang === "id" ? "Poin Fokus Jawaban" : "Coach Tip & Focus Points"}</span>
+                    </div>
+                    <p className="text-zinc-600 leading-relaxed">{activeQuestion.bestPracticeTip}</p>
+                  </div>
                 )}
-              </button>
+              </div>
+
+              {/* Answer typing and voice box */}
+              <div className="space-y-3.5 pt-4 border-t border-brand-mist/80">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <label className="text-xs font-semibold text-brand-navy">
+                    {lang === "id" ? "Cara Menjawab" : "Your Response"}
+                  </label>
+                  
+                  {/* Clean single-line segmented mode toggle */}
+                  <div className="inline-flex rounded-lg p-1 bg-brand-mist/75 gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopSpeechRecognition();
+                        setInputMode("text");
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-all ${
+                        inputMode === "text"
+                          ? "bg-white text-brand-navy shadow-2xs"
+                          : "text-zinc-500 hover:text-brand-navy"
+                      }`}
+                    >
+                      <MessageSquare className={`w-3.5 h-3.5 shrink-0 ${inputMode === "text" ? "text-brand-ocean" : "text-zinc-400"}`} />
+                      <span>{lang === "id" ? "Ketik" : "Type Answer"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInputMode("speak");
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-all ${
+                        inputMode === "speak"
+                          ? "bg-white text-brand-navy shadow-2xs"
+                          : "text-zinc-500 hover:text-brand-navy"
+                      }`}
+                    >
+                      <Mic className={`w-3.5 h-3.5 shrink-0 ${inputMode === "speak" ? "text-brand-ocean" : "text-zinc-400"}`} />
+                      <span>{lang === "id" ? "Suara" : "Speak Answer"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Input view based on selection */}
+                {inputMode === "text" ? (
+                  <div>
+                    <textarea
+                      rows={6}
+                      value={userAnswer}
+                      onChange={(e) => setUserAnswer(e.target.value)}
+                      placeholder={lang === "id" ? "Tulis jawaban Anda menggunakan metode STAR (Situasi, Tugas, Aksi, Hasil)..." : "Type your response using the STAR method (Situation, Task, Action, Result)..."}
+                      className="w-full bg-white rounded-xl border border-[#dce0e6] px-3.5 py-2.5 text-sm text-brand-navy placeholder:text-zinc-400 focus:border-brand-ocean focus:ring-2 focus:ring-brand-ocean/15 focus:outline-hidden leading-relaxed transition-all"
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-4 bg-brand-canvas border border-brand-mist p-5 rounded-xl text-center">
+                    {speechError && (
+                      <div className="p-3 bg-rose-50 text-rose-700 border border-rose-200/70 rounded-lg text-xs flex items-start gap-2 text-left">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>{speechError}</span>
+                      </div>
+                    )}
+
+                    <div className="flex flex-col items-center justify-center space-y-2.5">
+                      <button
+                        type="button"
+                        onClick={toggleRecording}
+                        className={`relative flex items-center justify-center w-14 h-14 rounded-full transition-all duration-200 ${
+                          isRecording 
+                            ? "bg-rose-600 text-white ring-4 ring-rose-500/20 scale-105" 
+                            : "bg-brand-navy hover:bg-brand-navy-hover text-white shadow-sm"
+                        }`}
+                      >
+                        {isRecording ? (
+                          <MicOff className="w-6 h-6" />
+                        ) : (
+                          <Mic className="w-6 h-6" />
+                        )}
+                      </button>
+                      <div>
+                        <h5 className="text-xs font-semibold text-brand-navy">
+                          {isRecording ? "Recording Active" : "Click to Speak"}
+                        </h5>
+                        <p className="text-[11px] text-zinc-500 mt-0.5">
+                          {isRecording ? "Speak clearly, transcribing in real time..." : "Click to start recording with your microphone."}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5 text-left bg-white border border-brand-mist p-3.5 rounded-xl">
+                      <div className="flex justify-between items-center">
+                        <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
+                          Live Transcription
+                        </span>
+                        {userAnswer && (
+                          <button
+                            type="button"
+                            onClick={() => setUserAnswer("")}
+                            className="text-[11px] text-rose-600 hover:underline font-medium"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                      {userAnswer ? (
+                        <p className="text-xs text-zinc-700 leading-relaxed">
+                          {userAnswer}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-zinc-400 italic">
+                          Spoken text will appear here in real time...
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Submit Actions */}
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={handleSubmitAnswer}
+                  disabled={evaluating || !userAnswer}
+                  className="bg-brand-navy hover:bg-brand-navy-hover disabled:opacity-40 text-white text-xs font-medium px-5 py-2.5 rounded-xl transition-colors inline-flex items-center gap-2 shadow-2xs"
+                >
+                  {evaluating ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>{lang === "id" ? "Menilai jawaban..." : "Grading answer..."}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5 text-brand-aqua" />
+                      <span>{lang === "id" ? "Kirim & Evaluasi Jawaban" : "Submit & Evaluate Answer"}</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
 
           {/* AI grading / Feedback display */}
-          <div className="lg:col-span-6 space-y-6">
+          <div className="lg:col-span-6 space-y-5">
             {evaluating && (
-              <div className="bg-white border border-gray-100 p-8 rounded-xl shadow-xs text-center space-y-4">
-                <div className="relative w-12 h-12 mx-auto">
-                  <div className="absolute inset-0 border-4 border-zinc-200 rounded-full" />
-                  <div className="absolute inset-0 border-4 border-t-black rounded-full animate-spin" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-semibold text-gray-800">Reviewing Answer Performance</h4>
-                  <p className="text-xs text-gray-400 mt-1">Evaluating STAR methodology, checking technical parameters, and composing tailored corrections...</p>
-                </div>
-              </div>
+              <AIProgressBar
+                title={lang === "id" ? "Mengevaluasi Jawaban Anda" : "Reviewing Answer Performance"}
+                estimatedSeconds={5}
+                stages={[
+                  "Analyzing STAR structure & clarity...",
+                  "Checking alignment with CV & job requirements...",
+                  "Drafting recruiter feedback & sample answer..."
+                ]}
+              />
             )}
 
             {!evaluating && !feedback && !evalError && (
-              <div className="border border-dashed border-gray-200 rounded-xl p-8 text-center text-gray-400 bg-gray-50/50">
-                <HelpCircle className="w-10 h-10 text-gray-300 mx-auto mb-3" />
-                <h4 className="text-sm font-semibold text-gray-700">Awaiting Answer Submission</h4>
-                <p className="text-xs text-gray-400 max-w-xs mx-auto mt-1">Submit your typed or transcribed voice response to receive immediate corporate Recruiter level grading, weaknesses critique, and a polished reference model answer.</p>
+              <div className="border border-dashed border-brand-sand rounded-2xl p-12 text-center bg-white/60">
+                <HelpCircle className="w-8 h-8 text-zinc-300 mx-auto mb-3" />
+                <h4 className="text-sm font-semibold text-brand-navy">
+                  {lang === "id" ? "Menunggu Jawaban Anda" : "Awaiting Answer Submission"}
+                </h4>
+                <p className="text-xs text-zinc-500 max-w-xs mx-auto mt-1 leading-relaxed">
+                  {lang === "id"
+                    ? "Kirim jawaban teks atau suara Anda untuk mendapatkan penilaian instan dan contoh jawaban terbaik."
+                    : "Submit your typed or voice response to receive instant recruiter-level grading and a model answer."}
+                </p>
               </div>
             )}
 

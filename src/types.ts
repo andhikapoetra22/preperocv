@@ -1,3 +1,9 @@
+export interface CustomContactField {
+  id: string;
+  label: string;
+  value: string;
+}
+
 export interface PersonalData {
   fullName: string;
   jobTitle: string;
@@ -7,6 +13,8 @@ export interface PersonalData {
   website: string;
   linkedin: string;
   github: string;
+  showContactIcons?: boolean;
+  customFields?: CustomContactField[];
 }
 
 export interface WorkExperience {

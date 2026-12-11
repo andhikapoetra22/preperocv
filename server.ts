@@ -33,14 +33,18 @@ function cleanHtmlText(html: string): string {
     .trim();
 }
 
-// Helper to generate content with fallback models to avoid quota issues
+// Helper to generate content with fallback models and low-latency thinking config
 async function generateContentWithFallback(params: { contents: any; config?: any }) {
-  const models = ["gemini-3.5-flash", "gemini-3.1-flash-lite"];
+  const models = ["gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash"];
   let lastError: any = null;
   for (const model of models) {
     try {
       const config = { ...params.config };
-      if (config.thinkingConfig && !model.startsWith("gemini-3")) {
+      if (model.startsWith("gemini-3")) {
+        if (!config.thinkingConfig) {
+          config.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+        }
+      } else if (config.thinkingConfig) {
         delete config.thinkingConfig;
       }
       return await ai.models.generateContent({
@@ -105,15 +109,16 @@ app.post("/api/scrape-job", async (req, res) => {
 
 // 2. Analyze and Match CV against Job Description
 app.post("/api/analyze-and-match", async (req, res) => {
-  const { cv, jobDescription, customDirections } = req.body;
+  const { cv, jobDescription, customDirections, language } = req.body;
   if (!cv || !jobDescription) {
     return res.status(400).json({ error: "Both CV and job description are required" });
   }
 
   try {
+    const langInstruction = language === "id" ? "\nIMPORTANT: Write all reasoning, explanations, and coaching text in natural, professional Bahasa Indonesia.\n" : "";
     const prompt = `
 You are an expert ATS (Applicant Tracking System) recruiter and career coach.
-Analyze the following candidate CV and match it against the job description.
+Analyze the following candidate CV and match it against the job description.${langInstruction}
 
 CV:
 ${JSON.stringify(cv, null, 2)}
@@ -687,23 +692,25 @@ IMPORTANT formatting instructions:
 
 // 8. General ATS Audit with Work Experience specific recommendations
 app.post("/api/evaluate-ats", async (req, res) => {
-  const { cv } = req.body;
+  const { cv, language } = req.body;
   if (!cv) {
     return res.status(400).json({ error: "CV data is required" });
   }
 
   try {
+    const langInstruction = language === "id" ? "\nIMPORTANT: Write generalFeedback, recommendations, and otherSectionRecommendations in natural, professional Bahasa Indonesia (keep rewrittenBullet matching the CV's language).\n" : "";
     const prompt = `
 You are an expert ATS (Applicant Tracking System) Auditor.
-Audit the following candidate CV for ATS-friendliness:
-${JSON.stringify(cv, null, 2)}
+Audit the following candidate CV for ATS-friendliness:${langInstruction}
+${JSON.stringify(cv)}
 
-Provide an objective evaluation. In particular:
-1. Provide an overall ATS score (0 to 100).
-2. Evaluate their Work Experiences section specifically (assign a Work Experience sub-score 0-100). Give concrete recommendations on how to improve specific experience bullet points. For each recommendation, identify the target role, the exact original bullet point being referenced, and provide the improved rewrite with quantitative impact/strong verbs.
-3. Give other general layout or sectional recommendations.
+Provide a concise, high-impact evaluation:
+1. Overall ATS score (0-100).
+2. Work Experience sub-score (0-100) and the top 3-4 highest-impact bullet improvements (identify target role, exact original bullet, and a concise metric-driven rewrite).
+3. Top 2-3 concise recommendations for other sections.
+4. Keep generalFeedback to 2-3 crisp sentences.
 
-Return the response in JSON format matching the schema exactly.
+Return JSON matching the schema exactly.
 `;
 
     const response = await generateContentWithFallback({
@@ -722,10 +729,11 @@ Return the response in JSON format matching the schema exactly.
                 type: Type.OBJECT,
                 properties: {
                   targetRole: { type: Type.STRING, description: "The job role title and company name this recommendation is for (e.g., 'Software Engineer at Acme Corp')." },
-                  originalBullet: { type: Type.STRING, description: "The specific bullet point or sentence from their CV experience that needs improvement." },
-                  recommendation: { type: Type.STRING, description: "The recommendation and a concrete suggested rewrite of the bullet point with high impact verbs and metrics." }
+                  originalBullet: { type: Type.STRING, description: "The exact original bullet point text from their CV experience that needs improvement." },
+                  rewrittenBullet: { type: Type.STRING, description: "The clean, ready-to-insert improved bullet point text with strong action verb and metrics (no quotes or prefix)." },
+                  recommendation: { type: Type.STRING, description: "Brief explanation of why this rewrite improves ATS impact." }
                 },
-                required: ["targetRole", "originalBullet", "recommendation"]
+                required: ["targetRole", "originalBullet", "rewrittenBullet", "recommendation"]
               },
               description: "Specific, actionable improvement points for work experience bullets."
             },
@@ -797,7 +805,7 @@ Return ONLY the plain text of the generated summary statement. Do not wrap in ma
   }
 });
 
-// 10. Apply ATS recommendation with AI
+// 10. Apply ATS recommendation with AI (fast micro-patch instead of regenerating the full CV)
 app.post("/api/apply-ats-recommendation", async (req, res) => {
   const { cv, recommendation } = req.body;
   if (!cv || !recommendation) {
@@ -806,18 +814,21 @@ app.post("/api/apply-ats-recommendation", async (req, res) => {
 
   try {
     const prompt = `
-You are an expert resume optimizer and professional copywriter.
-We have a candidate's CV/Resume:
-${JSON.stringify(cv, null, 2)}
+You are a fast, precise resume editor. Return ONLY a minimal JSON patch to apply this single recommendation to the CV.
+CV:
+${JSON.stringify(cv)}
 
-We received the following ATS audit recommendation:
+Recommendation:
 "${recommendation}"
 
-Your task is to analyze the CV and apply this specific recommendation to the CV content.
-Only modify the elements of the CV that are relevant to this recommendation (for example: rephrasing work experience bullet points to be stronger, adding metrics, rewriting summary, or restructuring a section). Keep everything else exactly the same.
-Ensure the resulting CV remains strictly truthful to the original, but optimized to satisfy the recommendation's intent.
+Choose the single most appropriate target:
+- "summary": replace cv.summary with newText
+- "job_title": replace cv.personalData.jobTitle with newText
+- "experience_bullet": replace cv.experience[expIndex].bullets[bulletIndex] with newText
+- "skills_add": append newSkills (array of strings) to cv.skills[skillCategoryIndex].items (default index 0)
+- "project_description": replace cv.projects[projIndex].description[descIndex] with newText
 
-Return the updated CV object in JSON format matching our schema exactly. Keep all existing fields and structure intact.
+Keep newText concise, truthful, and ready to drop directly into the CV.
 `;
 
     const response = await generateContentWithFallback({
@@ -827,109 +838,19 @@ Return the updated CV object in JSON format matching our schema exactly. Keep al
         responseSchema: {
           type: Type.OBJECT,
           properties: {
-            personalData: {
-              type: Type.OBJECT,
-              properties: {
-                fullName: { type: Type.STRING },
-                jobTitle: { type: Type.STRING },
-                email: { type: Type.STRING },
-                phone: { type: Type.STRING },
-                location: { type: Type.STRING },
-                website: { type: Type.STRING },
-                linkedin: { type: Type.STRING },
-                github: { type: Type.STRING }
-              },
-              required: ["fullName", "jobTitle", "email", "phone"]
+            target: {
+              type: Type.STRING,
+              description: "One of: summary, job_title, experience_bullet, skills_add, project_description"
             },
-            summary: { type: Type.STRING },
-            experience: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  id: { type: Type.STRING },
-                  role: { type: Type.STRING },
-                  company: { type: Type.STRING },
-                  location: { type: Type.STRING },
-                  startDate: { type: Type.STRING },
-                  endDate: { type: Type.STRING },
-                  current: { type: Type.BOOLEAN },
-                  bullets: { type: Type.ARRAY, items: { type: Type.STRING } }
-                },
-                required: ["id", "role", "company", "startDate", "endDate", "current", "bullets"]
-              }
-            },
-            education: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  id: { type: Type.STRING },
-                  school: { type: Type.STRING },
-                  degree: { type: Type.STRING },
-                  location: { type: Type.STRING },
-                  startDate: { type: Type.STRING },
-                  endDate: { type: Type.STRING },
-                  current: { type: Type.BOOLEAN },
-                  gpaOrDetails: { type: Type.STRING }
-                },
-                required: ["id", "school", "degree", "startDate", "endDate", "current"]
-              }
-            },
-            skills: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  id: { type: Type.STRING },
-                  category: { type: Type.STRING },
-                  items: { type: Type.ARRAY, items: { type: Type.STRING } }
-                },
-                required: ["id", "category", "items"]
-              }
-            },
-            projects: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  id: { type: Type.STRING },
-                  title: { type: Type.STRING },
-                  role: { type: Type.STRING },
-                  technologies: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  description: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  url: { type: Type.STRING }
-                },
-                required: ["id", "title", "technologies", "description"]
-              }
-            },
-            certifications: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  id: { type: Type.STRING },
-                  name: { type: Type.STRING },
-                  issuer: { type: Type.STRING },
-                  date: { type: Type.STRING }
-                },
-                required: ["id", "name"]
-              }
-            },
-            languages: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  id: { type: Type.STRING },
-                  name: { type: Type.STRING },
-                  proficiency: { type: Type.STRING }
-                },
-                required: ["id", "name"]
-              }
-            }
+            expIndex: { type: Type.INTEGER },
+            bulletIndex: { type: Type.INTEGER },
+            skillCategoryIndex: { type: Type.INTEGER },
+            projIndex: { type: Type.INTEGER },
+            descIndex: { type: Type.INTEGER },
+            newText: { type: Type.STRING },
+            newSkills: { type: Type.ARRAY, items: { type: Type.STRING } }
           },
-          required: ["personalData", "summary", "experience", "education", "skills"]
+          required: ["target"]
         }
       }
     });
@@ -939,148 +860,64 @@ Return the updated CV object in JSON format matching our schema exactly. Keep al
       throw new Error("No response from AI model");
     }
 
-    res.json(JSON.parse(resultText));
+    const patch = JSON.parse(resultText);
+    const updatedCV = JSON.parse(JSON.stringify(cv));
+
+    if (patch.target === "summary" && patch.newText) {
+      updatedCV.summary = patch.newText;
+    } else if (patch.target === "job_title" && patch.newText && updatedCV.personalData) {
+      updatedCV.personalData.jobTitle = patch.newText;
+    } else if (
+      patch.target === "experience_bullet" &&
+      patch.newText &&
+      Array.isArray(updatedCV.experience) &&
+      updatedCV.experience[patch.expIndex ?? 0]
+    ) {
+      const exp = updatedCV.experience[patch.expIndex ?? 0];
+      const bIdx = patch.bulletIndex ?? 0;
+      if (Array.isArray(exp.bullets) && bIdx >= 0 && bIdx < exp.bullets.length) {
+        exp.bullets[bIdx] = patch.newText;
+      } else if (Array.isArray(exp.bullets)) {
+        exp.bullets.push(patch.newText);
+      }
+    } else if (
+      patch.target === "skills_add" &&
+      Array.isArray(patch.newSkills) &&
+      patch.newSkills.length > 0
+    ) {
+      if (!Array.isArray(updatedCV.skills) || updatedCV.skills.length === 0) {
+        updatedCV.skills = [{ id: "sk_" + Date.now(), category: "Core Skills", items: patch.newSkills }];
+      } else {
+        const sIdx = Math.min(Math.max(0, patch.skillCategoryIndex ?? 0), updatedCV.skills.length - 1);
+        updatedCV.skills[sIdx].items = Array.from(new Set([...(updatedCV.skills[sIdx].items || []), ...patch.newSkills]));
+      }
+    } else if (
+      patch.target === "project_description" &&
+      patch.newText &&
+      Array.isArray(updatedCV.projects) &&
+      updatedCV.projects[patch.projIndex ?? 0]
+    ) {
+      const proj = updatedCV.projects[patch.projIndex ?? 0];
+      const dIdx = patch.descIndex ?? 0;
+      if (Array.isArray(proj.description) && dIdx >= 0 && dIdx < proj.description.length) {
+        proj.description[dIdx] = patch.newText;
+      } else if (Array.isArray(proj.description)) {
+        proj.description.push(patch.newText);
+      }
+    } else if (patch.newText) {
+      updatedCV.summary = patch.newText;
+    }
+
+    updatedCV.updatedAt = new Date().toISOString();
+    res.json(updatedCV);
   } catch (err: any) {
     console.error("Apply recommendation error:", err);
     res.status(500).json({ error: "Failed to apply recommendation: " + err.message });
   }
 });
 
-// Supabase OAuth callback route
-app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
-  const code = req.query.code as string;
-  if (!code) {
-    return res.send(`
-      <html>
-        <head><title>Authentication Failed</title></head>
-        <body style="font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background-color: #f8fafc; color: #334155;">
-          <div style="background-color: white; padding: 2rem; border-radius: 1rem; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); text-align: center; max-width: 400px;">
-            <h1 style="color: #ef4444; font-size: 1.5rem; margin-bottom: 1rem;">Authentication Failed</h1>
-            <p>No authorization code was provided by Google. This window will close automatically.</p>
-          </div>
-          <script>
-            if (window.opener) {
-              window.opener.postMessage({ type: 'SUPABASE_OAUTH_ERROR', error: 'No code provided' }, '*');
-              setTimeout(() => window.close(), 3000);
-            } else {
-              setTimeout(() => { window.location.href = '/'; }, 3000);
-            }
-          </script>
-        </body>
-      </html>
-    `);
-  }
-
-  const supabaseUrl = process.env.VITE_SUPABASE_URL;
-  const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY;
-
-  if (!supabaseUrl || !supabaseAnonKey) {
-    return res.send(`
-      <html>
-        <head><title>Configuration Missing</title></head>
-        <body style="font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background-color: #f8fafc; color: #334155;">
-          <div style="background-color: white; padding: 2rem; border-radius: 1rem; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); text-align: center; max-width: 400px;">
-            <h1 style="color: #ea580c; font-size: 1.5rem; margin-bottom: 1rem;">Setup Required</h1>
-            <p>Supabase credentials are not configured on the server yet. Please configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY first. This window will close automatically.</p>
-          </div>
-          <script>
-            if (window.opener) {
-              window.opener.postMessage({ type: 'SUPABASE_OAUTH_ERROR', error: 'Supabase credentials not configured on server' }, '*');
-              setTimeout(() => window.close(), 5000);
-            } else {
-              setTimeout(() => { window.location.href = '/'; }, 5000);
-            }
-          </script>
-        </body>
-      </html>
-    `);
-  }
-
-  try {
-    const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-      auth: {
-        persistSession: false
-      }
-    });
-
-    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-
-    if (error || !data.session) {
-      throw error || new Error("Failed to exchange code for session");
-    }
-
-    res.send(`
-      <html>
-        <head><title>Authentication Successful</title></head>
-        <body style="font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background-color: #f8fafc; color: #334155;">
-          <div style="background-color: white; padding: 2rem; border-radius: 1rem; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); text-align: center; max-width: 400px;">
-            <div style="font-size: 3rem; margin-bottom: 1rem;">🎉</div>
-            <h1 style="color: #10b981; font-size: 1.5rem; margin-bottom: 1rem;">Login Successful!</h1>
-            <p>You have logged in successfully with Google. This window will close automatically and redirect your workspace.</p>
-          </div>
-          <script>
-            // 1. Post message to window opener (works if opener is accessible)
-            if (window.opener) {
-              try {
-                window.opener.postMessage({ 
-                  type: 'SUPABASE_OAUTH_SUCCESS', 
-                  session: ${JSON.stringify(data.session)} 
-                }, '*');
-              } catch (e) {
-                console.error("postMessage to opener failed:", e);
-              }
-            }
-
-            // 2. Broadcast via BroadcastChannel (works beautifully on same origin across windows/tabs)
-            try {
-              const bc = new BroadcastChannel('supabase_oauth_channel');
-              bc.postMessage({ 
-                type: 'SUPABASE_OAUTH_SUCCESS', 
-                session: ${JSON.stringify(data.session)} 
-              });
-              bc.close();
-            } catch (e) {
-              console.error("BroadcastChannel message failed:", e);
-            }
-
-            // 3. Set standard localStorage item (fires storage event in opener/other same-origin tabs)
-            try {
-              localStorage.setItem('supabase_oauth_session', JSON.stringify(${JSON.stringify(data.session)}));
-            } catch (e) {
-              console.error("localStorage setItem failed:", e);
-            }
-
-            // Always attempt to close the popup window after a tiny delay
-            setTimeout(() => {
-              window.close();
-            }, 500);
-          </script>
-        </body>
-      </html>
-    `);
-  } catch (err: any) {
-    console.error("Supabase OAuth code exchange error:", err);
-    res.send(`
-      <html>
-        <head><title>Authentication Error</title></head>
-        <body style="font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background-color: #f8fafc; color: #334155;">
-          <div style="background-color: white; padding: 2rem; border-radius: 1rem; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); text-align: center; max-width: 400px;">
-            <h1 style="color: #ef4444; font-size: 1.5rem; margin-bottom: 1rem;">Authentication Error</h1>
-            <p>${err.message || 'Unknown error occurred'}. This window will close automatically.</p>
-          </div>
-          <script>
-            if (window.opener) {
-              window.opener.postMessage({ type: 'SUPABASE_OAUTH_ERROR', error: ${JSON.stringify(err.message || 'Unknown error')} }, '*');
-              setTimeout(() => window.close(), 4000);
-            } else {
-              setTimeout(() => { window.location.href = '/'; }, 4000);
-            }
-          </script>
-        </body>
-      </html>
-    `);
-  }
-});
+// Note: /auth/callback is intentionally handled by the frontend SPA so Supabase JS
+// can complete PKCE code exchange in the browser using its stored code_verifier.
 
 // Serve frontend build static files and setup Vite in development
 async function startServer() {

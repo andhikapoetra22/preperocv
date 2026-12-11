@@ -6,6 +6,8 @@ import {
   Upload, Award, ClipboardCheck, CheckCircle2, ListChecks
 } from "lucide-react";
 import CVPreview from "./CVPreview";
+import AIProgressBar from "./AIProgressBar";
+import { useLanguage } from "../lib/i18n";
 
 interface AITailorProps {
   cv: CV;
@@ -19,12 +21,14 @@ interface ATSResult {
   workExperienceRecommendations: (string | {
     targetRole?: string;
     originalBullet?: string;
+    rewrittenBullet?: string;
     recommendation: string;
   })[];
   otherSectionRecommendations: { section: string; suggestion: string }[];
 }
 
 export default function AITailor({ cv, onApplyChanges }: AITailorProps) {
+  const { t, lang } = useLanguage();
   // Navigation & UI States
   const [subTab, setSubTab] = useState<"grading" | "matching">("grading");
   const [inputExpanded, setInputExpanded] = useState(true);
@@ -33,6 +37,7 @@ export default function AITailor({ cv, onApplyChanges }: AITailorProps) {
   const [appliedRecs, setAppliedRecs] = useState<string[]>([]);
 
   // Drag-and-Drop & Parser States
+  const [showUploader, setShowUploader] = useState<boolean>(false);
   const [dragActive, setDragActive] = useState<boolean>(false);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [isParsing, setIsParsing] = useState<boolean>(false);
@@ -225,7 +230,7 @@ export default function AITailor({ cv, onApplyChanges }: AITailorProps) {
       const response = await fetch("/api/evaluate-ats", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cv })
+        body: JSON.stringify({ cv, language: lang })
       });
 
       if (!response.ok) {
@@ -243,11 +248,44 @@ export default function AITailor({ cv, onApplyChanges }: AITailorProps) {
     }
   };
 
-  const handleApplyRecommendation = async (recommendation: string) => {
+  const handleApplyRecommendation = async (
+    recommendation: string,
+    directPatch?: { originalBullet?: string; rewrittenBullet?: string }
+  ) => {
     if (applyingRec) return;
-    setApplyingRec(recommendation);
     setGradingError(null);
     setGradingSuccessMsg(null);
+
+    // Instant 0ms client-side swap when we already have the exact bullet rewrite
+    if (directPatch?.originalBullet && directPatch?.rewrittenBullet && cv.experience?.length) {
+      const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const targetNorm = normalize(directPatch.originalBullet);
+      const updatedCV = JSON.parse(JSON.stringify(cv)) as CV;
+      let matched = false;
+
+      for (const exp of updatedCV.experience) {
+        if (!Array.isArray(exp.bullets)) continue;
+        const idx = exp.bullets.findIndex((b) => {
+          const bNorm = normalize(b);
+          return bNorm === targetNorm || bNorm.includes(targetNorm) || targetNorm.includes(bNorm);
+        });
+        if (idx !== -1) {
+          exp.bullets[idx] = directPatch.rewrittenBullet.trim();
+          matched = true;
+          break;
+        }
+      }
+
+      if (matched) {
+        updatedCV.updatedAt = new Date().toISOString();
+        onApplyChanges(updatedCV);
+        setGradingSuccessMsg("Applied bullet rewrite instantly to your live CV preview.");
+        setAppliedRecs((prev) => [...prev, recommendation]);
+        return;
+      }
+    }
+
+    setApplyingRec(recommendation);
     try {
       const response = await fetch("/api/apply-ats-recommendation", {
         method: "POST",
@@ -262,9 +300,7 @@ export default function AITailor({ cv, onApplyChanges }: AITailorProps) {
 
       const updatedCV = await response.json();
       onApplyChanges(updatedCV);
-      setGradingSuccessMsg(`AI has successfully applied optimization for: "${recommendation.substring(0, 50)}..."`);
-      
-      // Mark as applied instead of auto-running audit
+      setGradingSuccessMsg(`Applied optimization: "${recommendation.substring(0, 60)}..."`);
       setAppliedRecs(prev => [...prev, recommendation]);
     } catch (err: any) {
       console.error(err);
@@ -309,7 +345,7 @@ export default function AITailor({ cv, onApplyChanges }: AITailorProps) {
       const res = await fetch("/api/analyze-and-match", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cv, jobDescription, customDirections })
+        body: JSON.stringify({ cv, jobDescription, customDirections, language: lang })
       });
       const data = await res.json();
       if (!res.ok) {
@@ -436,41 +472,47 @@ export default function AITailor({ cv, onApplyChanges }: AITailorProps) {
 
   return (
     <div className="space-y-6">
-      {/* SaaS Page Header with Integrated Mode Switcher */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-brand-mist">
+      {/* SaaS Page Header + Underline Page Tabs */}
+      <div className="space-y-4">
         <div className="space-y-1">
           <h2 className="text-xl sm:text-2xl font-semibold text-brand-navy tracking-[-0.02em]">
-            AI ATS Matcher & Grader
+            {t("tailor.title")}
           </h2>
           <p className="text-xs text-zinc-500">
-            Audit resume structure, measure keyword alignment against job postings, and apply improvements live.
+            {t("tailor.subtitle")}
           </p>
         </div>
 
-        <div className="inline-grid grid-cols-2 p-1 bg-brand-mist/75 rounded-xl gap-1 self-start md:self-auto shrink-0">
+        <div className="flex items-center gap-6 border-b border-brand-mist">
           <button
             type="button"
             onClick={() => setSubTab("grading")}
-            className={`flex items-center justify-center gap-1.5 py-1.5 px-3.5 rounded-lg text-xs font-medium transition-all ${
-              subTab === "grading" 
-                ? "bg-white text-brand-navy shadow-2xs" 
+            className={`relative pb-3 text-xs sm:text-[13px] font-medium inline-flex items-center gap-2 transition-colors ${
+              subTab === "grading"
+                ? "text-brand-navy font-semibold"
                 : "text-zinc-500 hover:text-brand-navy"
             }`}
           >
-            <ClipboardCheck className="w-3.5 h-3.5 text-brand-ocean" />
-            <span>1. CV Grading</span>
+            <ClipboardCheck className={`w-4 h-4 ${subTab === "grading" ? "text-brand-ocean" : "text-zinc-400"}`} />
+            <span>{t("tailor.tabGrading")}</span>
+            {subTab === "grading" && (
+              <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-brand-ocean rounded-t-full" />
+            )}
           </button>
           <button
             type="button"
             onClick={() => setSubTab("matching")}
-            className={`flex items-center justify-center gap-1.5 py-1.5 px-3.5 rounded-lg text-xs font-medium transition-all ${
-              subTab === "matching" 
-                ? "bg-white text-brand-navy shadow-2xs" 
+            className={`relative pb-3 text-xs sm:text-[13px] font-medium inline-flex items-center gap-2 transition-colors ${
+              subTab === "matching"
+                ? "text-brand-navy font-semibold"
                 : "text-zinc-500 hover:text-brand-navy"
             }`}
           >
-            <ListChecks className="w-3.5 h-3.5 text-brand-ocean" />
-            <span>2. Job Matching</span>
+            <ListChecks className={`w-4 h-4 ${subTab === "matching" ? "text-brand-ocean" : "text-zinc-400"}`} />
+            <span>{t("tailor.tabMatching")}</span>
+            {subTab === "matching" && (
+              <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-brand-ocean rounded-t-full" />
+            )}
           </button>
         </div>
       </div>
@@ -481,11 +523,11 @@ export default function AITailor({ cv, onApplyChanges }: AITailorProps) {
         {/* Left Interactive Tool Box */}
         <div className="lg:col-span-6 space-y-5 min-w-0">
 
-          {/* CV / Resume Source Selection */}
-          <div className="bg-white border border-brand-mist rounded-2xl p-5 space-y-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          {/* CV / Resume Source Selection: Compact button when active profile is already selected */}
+          <div className="bg-white border border-brand-mist rounded-2xl p-4 sm:p-5 space-y-4 shadow-[0_1px_2px_rgba(1,12,30,0.03)]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="min-w-0">
-                <span className="text-[11px] text-zinc-400 font-medium block">Active Profile</span>
+                <span className="text-[11px] text-zinc-400 font-medium block">{t("tailor.activeProfile")}</span>
                 <div className="flex flex-wrap items-center gap-2 mt-1">
                   <FileText className="w-4 h-4 text-brand-ocean shrink-0" />
                   <span className="text-sm font-semibold text-brand-navy truncate max-w-[220px] sm:max-w-none">
@@ -505,40 +547,43 @@ export default function AITailor({ cv, onApplyChanges }: AITailorProps) {
               />
             </div>
 
-            {/* Custom Drag-and-Drop Area */}
-            <div
-              onDragEnter={handleDrag}
-              onDragOver={handleDrag}
-              onDragLeave={handleDrag}
-              onDrop={handleDrop}
-              onClick={() => fileInputRef.current?.click()}
-              className={`border border-dashed rounded-xl p-6 text-center cursor-pointer transition-all flex flex-col items-center justify-center space-y-2.5 ${
-                dragActive 
-                  ? "border-black bg-zinc-50" 
-                  : "border-zinc-300 hover:border-zinc-400 bg-zinc-50/40"
-              }`}
-            >
-              <div className="w-9 h-9 bg-white border border-zinc-200 rounded-full flex items-center justify-center text-zinc-600 shadow-2xs">
-                <Upload className="w-4 h-4" />
+            {/* Custom Drag-and-Drop Area (only shown when no active profile is loaded) */}
+            {!cv.personalData?.fullName && (
+              <div
+                onDragEnter={handleDrag}
+                onDragOver={handleDrag}
+                onDragLeave={handleDrag}
+                onDrop={handleDrop}
+                onClick={() => fileInputRef.current?.click()}
+                className={`border border-dashed rounded-xl p-6 text-center cursor-pointer transition-all flex flex-col items-center justify-center space-y-2.5 ${
+                  dragActive 
+                    ? "border-brand-ocean bg-brand-ocean-soft/40" 
+                    : "border-zinc-300 hover:border-brand-ocean/50 bg-zinc-50/40"
+                }`}
+              >
+                <div className="w-9 h-9 bg-white border border-zinc-200 rounded-full flex items-center justify-center text-zinc-600 shadow-2xs">
+                  <Upload className="w-4 h-4" />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-zinc-800">{t("tailor.dropPrompt")}</p>
+                  <p className="text-[11px] text-zinc-400">{t("tailor.dropHint")}</p>
+                </div>
               </div>
-              <div className="space-y-0.5">
-                <p className="text-xs font-medium text-zinc-800">Click to upload or drag & drop a CV</p>
-                <p className="text-[11px] text-zinc-400">PDF, TXT, PNG, or JPG (up to 4.5 MB)</p>
-              </div>
-            </div>
+            )}
 
             {/* Parsing Progress / Logs */}
             {isParsing && (
-              <div className="p-4 bg-zinc-50 border border-brand-mist rounded-xl space-y-2.5">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-4 h-4 border-2 border-zinc-200 border-t-black rounded-full animate-spin shrink-0" />
-                  <span className="text-xs font-semibold text-zinc-800">Parsing CV file...</span>
-                </div>
-                <p className="text-xs text-brand-navy font-medium pl-6">{parseStatus}</p>
-                <div className="w-full bg-zinc-200 h-1 rounded-full overflow-hidden">
-                  <div className="bg-brand-navy h-full rounded-full " style={{ width: "80%" }} />
-                </div>
-              </div>
+              <AIProgressBar
+                compact
+                title="Parsing CV document"
+                estimatedSeconds={7}
+                stages={[
+                  "Reading document structure...",
+                  "Extracting contact & experience history...",
+                  "Structuring skills & education...",
+                  "Loading into live ATS preview..."
+                ]}
+              />
             )}
 
             {parseError && (
@@ -567,9 +612,9 @@ export default function AITailor({ cv, onApplyChanges }: AITailorProps) {
                     <Award className="w-5 h-5 text-brand-ocean" />
                   </div>
                   <div className="space-y-1">
-                    <h4 className="text-sm font-semibold text-brand-navy">Ready to audit your resume?</h4>
+                    <h4 className="text-sm font-semibold text-brand-navy">{t("tailor.readyAuditTitle")}</h4>
                     <p className="text-xs text-zinc-500 max-w-sm mx-auto leading-relaxed">
-                      Evaluates ATS structure, action verbs, quantifiable impact, and section compliance.
+                      {t("tailor.readyAuditDesc")}
                     </p>
                   </div>
                   <button
@@ -578,20 +623,23 @@ export default function AITailor({ cv, onApplyChanges }: AITailorProps) {
                     className="bg-brand-navy hover:bg-brand-navy-hover text-white font-medium px-5 py-2.5 rounded-xl text-[13px] transition-colors inline-flex items-center justify-center gap-2"
                   >
                     <ClipboardCheck className="w-4 h-4" />
-                    <span>Run ATS Diagnostic</span>
+                    <span>{t("tailor.runAudit")}</span>
                   </button>
                 </div>
               )}
 
               {/* Loading State */}
               {isGradingLoading && (
-                <div className="bg-white border border-brand-mist p-10 rounded-2xl text-center space-y-4">
-                  <div className="w-10 h-10 mx-auto border-2 border-zinc-200 border-t-black rounded-full animate-spin" />
-                  <div className="space-y-1">
-                    <h4 className="text-sm font-semibold text-brand-navy">Running ATS Diagnostic</h4>
-                    <p className="text-xs text-zinc-500">Reviewing layout structure, keyword density, and impact metrics...</p>
-                  </div>
-                </div>
+                <AIProgressBar
+                  title="Running ATS Diagnostic"
+                  estimatedSeconds={6}
+                  stages={[
+                    "Scanning resume structure & formatting...",
+                    "Scoring ATS compliance & impact verbs...",
+                    "Drafting high-impact bullet rewrites...",
+                    "Preparing diagnostic report..."
+                  ]}
+                />
               )}
 
               {gradingError && (
@@ -658,7 +706,9 @@ export default function AITailor({ cv, onApplyChanges }: AITailorProps) {
                         const recommendationText = isObj ? rec.recommendation : rec as unknown as string;
                         const targetRole = isObj ? rec.targetRole : "";
                         const originalBullet = isObj ? rec.originalBullet : "";
-                        const isApplied = appliedRecs.includes(recommendationText);
+                        const rewrittenBullet = isObj ? rec.rewrittenBullet : "";
+                        const recKey = rewrittenBullet || recommendationText;
+                        const isApplied = appliedRecs.includes(recKey);
 
                         return (
                           <div key={i} className="bg-white border border-brand-mist rounded-xl p-5 space-y-3 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
@@ -668,7 +718,7 @@ export default function AITailor({ cv, onApplyChanges }: AITailorProps) {
                                 <div className="space-y-2.5 flex-1 min-w-0">
                                   {targetRole && (
                                     <div>
-                                      <span className="text-[11px] font-medium bg-zinc-50 text-brand-navy px-2 py-0.5 rounded-md">
+                                      <span className="text-[11px] font-medium bg-brand-ocean-soft text-brand-ocean px-2 py-0.5 rounded-md">
                                         {targetRole}
                                       </span>
                                     </div>
@@ -679,8 +729,14 @@ export default function AITailor({ cv, onApplyChanges }: AITailorProps) {
                                       "{originalBullet}"
                                     </div>
                                   )}
-                                  <div className="text-xs text-zinc-700 leading-relaxed">
-                                    {originalBullet && <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block mb-1">Suggested Rewrite</span>}
+                                  {rewrittenBullet && (
+                                    <div className="text-xs text-brand-navy bg-brand-ocean-soft/70 border border-brand-ocean/25 rounded-lg p-3 font-medium leading-relaxed">
+                                      <span className="text-[10px] font-semibold uppercase tracking-wider text-brand-ocean block mb-1">Suggested Rewrite</span>
+                                      {rewrittenBullet}
+                                    </div>
+                                  )}
+                                  <div className="text-xs text-zinc-600 leading-relaxed">
+                                    {!rewrittenBullet && originalBullet && <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block mb-1">Suggested Rewrite</span>}
                                     {recommendationText}
                                   </div>
                                 </div>
@@ -688,21 +744,21 @@ export default function AITailor({ cv, onApplyChanges }: AITailorProps) {
 
                               <div className="shrink-0 self-end sm:self-start">
                                 {isApplied ? (
-                                  <div className="flex items-center gap-1 text-brand-navy bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-1.5 text-xs font-medium">
+                                  <div className="flex items-center gap-1 text-emerald-700 bg-emerald-50 border border-emerald-200/70 rounded-lg px-2.5 py-1.5 text-xs font-medium">
                                     <CheckCircle2 className="w-3.5 h-3.5" />
                                     <span>Applied</span>
                                   </div>
                                 ) : (
                                   <button
                                     type="button"
-                                    onClick={() => handleApplyRecommendation(recommendationText)}
+                                    onClick={() => handleApplyRecommendation(recKey, { originalBullet, rewrittenBullet })}
                                     disabled={!!applyingRec}
                                     className="bg-brand-navy hover:bg-brand-navy-hover disabled:opacity-40 text-white font-medium text-xs px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 shrink-0"
                                   >
-                                    {applyingRec === recommendationText ? (
+                                    {applyingRec === recKey ? (
                                       <RefreshCw className="w-3 h-3 animate-spin" />
                                     ) : (
-                                      <Sparkles className="w-3 h-3 text-zinc-400" />
+                                      <Sparkles className="w-3 h-3 text-brand-aqua" />
                                     )}
                                     <span>Apply</span>
                                   </button>
@@ -891,13 +947,16 @@ export default function AITailor({ cv, onApplyChanges }: AITailorProps) {
 
               {/* Match Result States */}
               {matchingLoading && (
-                <div className="bg-white border border-brand-mist p-10 rounded-2xl text-center space-y-4">
-                  <div className="w-10 h-10 mx-auto border-2 border-zinc-200 border-t-black rounded-full animate-spin" />
-                  <div className="space-y-1">
-                    <h4 className="text-sm font-semibold text-brand-navy">Analyzing job alignment</h4>
-                    <p className="text-xs text-zinc-500">Comparing resume keywords and preparing tailored rewrites...</p>
-                  </div>
-                </div>
+                <AIProgressBar
+                  title="Analyzing Job Alignment"
+                  estimatedSeconds={7}
+                  stages={[
+                    "Extracting target job requirements...",
+                    "Comparing CV keywords & experience...",
+                    "Identifying missing ATS keywords...",
+                    "Generating tailored rewrite suggestions..."
+                  ]}
+                />
               )}
 
               {!matchingLoading && !analysis && (

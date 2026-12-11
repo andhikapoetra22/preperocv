@@ -1,0 +1,23 @@
+# Monopoly lens
+Score: 3/10 | Vote: PASS
+
+## What is strong
+- **Regional narrowing as a starting point:** Focusing on Indonesia with bilingual (Indonesian/English) support is directionally better than launching a generic global CV tool, because local hiring norms, language nuances, and freelance pitching to international clients create a narrower surface than the worldwide market.
+- **Low-cost, fast-to-build MVP:** A complete end-to-end workflow (CV builder, ATS grading, cover letter, freelance proposals, mock interviews, job tracker) is already working on a lightweight stack (`gemini-3.1-flash-lite` + Supabase), which means the business can pivot toward a defensible wedge without heavy sunk engineering cost.
+- **Timing of underlying infrastructure:** Cheap, low-latency LLMs make real-time bilingual resume rewriting and mock interview coaching newly accessible to price-sensitive buyers who previously could not afford human career coaches.
+
+## What would kill it (the top 3, most dangerous first)
+1. **Zero moat in a brutally crowded commodity market:** Under the Monopoly lens, competition destroys profit. AI resume builders and career copilots are already saturated—global incumbents, local Indonesian career platforms, and general-purpose LLMs (ChatGPT, Gemini) are all within one click of the same buyer. Because Prepero is built on a commodity API (`gemini-3.1-flash-lite`) with no proprietary technology, no 10x technical breakthrough, no network effects, and no brand, a fast-following copycat can replicate the entire feature set in month six—or an incumbent job portal can bundle it for free to drive job applications.
+2. **No distribution engine and structural customer churn:** "Social media" is a channel, not a distribution advantage. Worse, job-seeking has built-in anti-retention: when the product works, the user gets hired and stops needing it. This directly impacts the **pay-per-CV vs. subscription/package** decision. Subscriptions fight natural episodic churn (users cancel as soon as they land a job), while pay-per-CV turns the business into a transactional treadmill that must constantly pay to acquire fresh cohorts of job seekers. Neither pricing model creates durability without a locked-in distribution channel (such as university career centers, bootcamps, or a viral/networked loop) or a recurring workflow that outlasts a single job search.
+3. **No small market to monopolize:** Targeting "Indonesian fresh graduates, job seekers with low interview rates, and freelancers" is three broad, distinct segments at once. Trying to serve all three dilutes positioning and prevents owning a dominant share of any single small beachhead before expanding.
+
+## The questions I would ask the founder
+- **What is the secret?** What do you know about Indonesian ATS screening, recruiter rejection patterns, or freelance conversion that incumbents, job boards, and raw ChatGPT/Gemini do not?
+- **What is the smallest market you can dominate first?** Instead of all Indonesian job seekers and freelancers, what narrow beachhead (e.g., one specific role/exam track, one university cohort network, or Indonesian tech freelancers pitching overseas clients) could you own a majority share of first?
+- **Who else is within one click of the same buyer, and why won't they crush this?** We have no competitive map of local Indonesian CV/career tools, job boards, or global freemium alternatives (`/founder-competitors`).
+- **How do the first 100 paying customers arrive, and what does each cost?** We have no validated buyer segment, acquisition channel economics, or willingness-to-pay data (`/founder-consumer`, `/founder-pricing`).
+- **What are the unit economics of free vs. paid usage?** Without API cost per active user, free-to-paid conversion rate, and LTV under pay-per-CV vs. package/subscription, we cannot tell whether the freemium tier subsidizes non-paying users until cash runs out (`/founder-pricing`, `/founder-cfo`).
+- **What stops a copycat in month six?** If anyone can wire the same Gemini model and Supabase backend into an 8-tab web app, what compounding asset—proprietary hiring-outcome data, B2B2C institutional contracts, or network effects—will Prepero own that a clone cannot buy?
+
+## If FUND IF: the conditions
+N/A — Vote is PASS. Under the Monopoly lens, revisit only if the business narrows from a general AI CV builder to a single small beachhead it can dominate and builds at least one durable advantage (proprietary hiring-outcome data, B2B2C distribution lock-in, or genuine network effects) rather than competing on features or pricing alone.

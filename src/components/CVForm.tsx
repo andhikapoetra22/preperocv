@@ -5,6 +5,7 @@ import {
   ChevronDown, ChevronUp, Check, Sparkles, PlusCircle, ExternalLink, ClipboardCheck, AlertTriangle
 } from "lucide-react";
 import ResumeScraper from "./ResumeScraper";
+import { useLanguage } from "../lib/i18n";
 
 interface CVFormProps {
   cv: CV;
@@ -12,6 +13,7 @@ interface CVFormProps {
 }
 
 export default function CVForm({ cv, onChange }: CVFormProps) {
+  const { t, lang } = useLanguage();
   const [activeSection, setActiveSection] = useState<string>("personal");
   const [showScraper, setShowScraper] = useState<boolean>(false);
   const [isGeneratingSummary, setIsGeneratingSummary] = useState<boolean>(false);
@@ -46,7 +48,7 @@ export default function CVForm({ cv, onChange }: CVFormProps) {
     }
   };
 
-  const updatePersonalData = (field: string, value: string) => {
+  const updatePersonalData = (field: string, value: any) => {
     onChange({
       ...cv,
       updatedAt: new Date().toISOString(),
@@ -55,6 +57,30 @@ export default function CVForm({ cv, onChange }: CVFormProps) {
         [field]: value
       }
     });
+  };
+
+  const addCustomContactField = () => {
+    const existing = cv.personalData?.customFields || [];
+    updatePersonalData("customFields", [
+      ...existing,
+      { id: Math.random().toString(36).substring(2, 9), label: "", value: "" }
+    ]);
+  };
+
+  const updateCustomContactField = (id: string, key: "label" | "value", value: string) => {
+    const existing = cv.personalData?.customFields || [];
+    updatePersonalData(
+      "customFields",
+      existing.map((f) => (f.id === id ? { ...f, [key]: value } : f))
+    );
+  };
+
+  const deleteCustomContactField = (id: string) => {
+    const existing = cv.personalData?.customFields || [];
+    updatePersonalData(
+      "customFields",
+      existing.filter((f) => f.id !== id)
+    );
   };
 
   const updateSummary = (value: string) => {
@@ -507,17 +533,17 @@ export default function CVForm({ cv, onChange }: CVFormProps) {
   };
 
   const sections = [
-    { id: "personal", label: "Contact Details", icon: User },
-    { id: "summary", label: "Professional Summary", icon: Sparkles },
-    { id: "experience", label: "Work Experience", icon: Briefcase },
-    { id: "education", label: "Education", icon: GraduationCap },
-    { id: "skills", label: "Skills", icon: Code },
-    { id: "projects", label: "Projects", icon: PlusCircle },
-    { id: "certifications", label: "Certifications", icon: Award },
-    { id: "languages", label: "Languages", icon: Globe },
-    { id: "achievements", label: "Achievements", icon: Trophy },
-    { id: "organizations", label: "Organizations", icon: Users },
-    { id: "ordering", label: "Section Order", icon: SlidersHorizontal }
+    { id: "personal", label: t("cv.tab.personal"), icon: User },
+    { id: "summary", label: t("cv.tab.summary"), icon: Sparkles },
+    { id: "experience", label: t("cv.tab.experience"), icon: Briefcase },
+    { id: "education", label: t("cv.tab.education"), icon: GraduationCap },
+    { id: "skills", label: t("cv.tab.skills"), icon: Code },
+    { id: "projects", label: t("cv.tab.projects"), icon: PlusCircle },
+    { id: "certifications", label: t("cv.tab.certifications"), icon: Award },
+    { id: "languages", label: t("cv.tab.languages"), icon: Globe },
+    { id: "achievements", label: t("cv.tab.achievements"), icon: Trophy },
+    { id: "organizations", label: t("cv.tab.organizations"), icon: Users },
+    { id: "ordering", label: t("cv.tab.ordering"), icon: SlidersHorizontal }
   ];
 
   return (
@@ -554,10 +580,10 @@ export default function CVForm({ cv, onChange }: CVFormProps) {
               <div className="space-y-1">
                 <h4 className="text-xs font-semibold text-brand-navy flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-brand-ocean" />
-                  <span>Import from an existing resume</span>
+                  <span>{t("cv.importTitle")}</span>
                 </h4>
                 <p className="text-xs text-zinc-500 leading-relaxed">
-                  Upload a PDF or paste raw text to populate your template automatically.
+                  {t("cv.importDesc")}
                 </p>
               </div>
               <button
@@ -565,7 +591,7 @@ export default function CVForm({ cv, onChange }: CVFormProps) {
                 onClick={() => setShowScraper(!showScraper)}
                 className="bg-white hover:bg-brand-mist/75 text-zinc-800 border border-[#dce0e6] font-medium px-3.5 py-2 rounded-lg text-xs transition-colors shrink-0"
               >
-                {showScraper ? "Hide Importer" : "Import CV"}
+                {showScraper ? t("cv.hideImporter") : t("cv.importBtn")}
               </button>
             </div>
 
@@ -579,13 +605,34 @@ export default function CVForm({ cv, onChange }: CVFormProps) {
               />
             )}
 
-            <div>
-              <h3 className="text-lg font-semibold text-gray-900">Contact Information</h3>
-              <p className="text-xs text-gray-500 mt-1">This forms the header of your ATS-friendly resume. Ensure contact info is clear and standard.</p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-semibold text-brand-navy">{t("cv.contactTitle")}</h3>
+                <p className="text-xs text-zinc-500 mt-0.5">{t("cv.contactDesc")}</p>
+              </div>
+              <div className="inline-flex items-center gap-2.5 px-3 py-1.5 bg-brand-canvas border border-brand-mist rounded-lg self-start sm:self-center shrink-0">
+                <span className="text-xs font-medium text-zinc-600 select-none">
+                  {lang === "id" ? "Ikon Kontak" : "Contact Icons"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updatePersonalData("showContactIcons", cv.personalData?.showContactIcons === false)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
+                    cv.personalData?.showContactIcons !== false ? "bg-brand-ocean" : "bg-zinc-300"
+                  }`}
+                  aria-label="Toggle contact icons"
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition duration-200 ${
+                      cv.personalData?.showContactIcons !== false ? "translate-x-4" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">Full Name</label>
+                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">{t("cv.fullName")}</label>
                 <input
                   type="text"
                   placeholder="e.g. Alex Rivera"
@@ -595,7 +642,7 @@ export default function CVForm({ cv, onChange }: CVFormProps) {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">Target Job Title</label>
+                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">{t("cv.targetJobTitle")}</label>
                 <input
                   type="text"
                   placeholder="e.g. Senior Full Stack Engineer"
@@ -605,7 +652,7 @@ export default function CVForm({ cv, onChange }: CVFormProps) {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">Email Address</label>
+                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">{t("cv.email")}</label>
                 <input
                   type="email"
                   placeholder="e.g. alex.rivera@email.com"
@@ -615,7 +662,7 @@ export default function CVForm({ cv, onChange }: CVFormProps) {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">Phone Number</label>
+                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">{t("cv.phone")}</label>
                 <input
                   type="text"
                   placeholder="e.g. +1 (555) 019-2834"
@@ -625,7 +672,7 @@ export default function CVForm({ cv, onChange }: CVFormProps) {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">Location</label>
+                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">{t("cv.location")}</label>
                 <input
                   type="text"
                   placeholder="e.g. Austin, TX"
@@ -635,7 +682,7 @@ export default function CVForm({ cv, onChange }: CVFormProps) {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">Personal Website / Portfolio</label>
+                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">{t("cv.website")}</label>
                 <input
                   type="text"
                   placeholder="e.g. https://alexrivera.dev"
@@ -645,7 +692,7 @@ export default function CVForm({ cv, onChange }: CVFormProps) {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">LinkedIn URL</label>
+                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">{t("cv.linkedin")}</label>
                 <input
                   type="text"
                   placeholder="e.g. linkedin.com/in/alexrivera"
@@ -655,7 +702,7 @@ export default function CVForm({ cv, onChange }: CVFormProps) {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">GitHub URL</label>
+                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">{t("cv.github")}</label>
                 <input
                   type="text"
                   placeholder="e.g. github.com/alexrivera"
@@ -664,6 +711,61 @@ export default function CVForm({ cv, onChange }: CVFormProps) {
                   className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-brand-ocean focus:outline-hidden"
                 />
               </div>
+            </div>
+
+            {/* Custom Links & Extra Contact Fields */}
+            <div className="pt-4 border-t border-brand-mist space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-xs font-semibold text-brand-navy">
+                    {lang === "id" ? "Tautan & Info Tambahan" : "Custom Links & Details"}
+                  </h4>
+                  <p className="text-[11px] text-zinc-400">
+                    {lang === "id"
+                      ? "Tambahkan URL portofolio lain (Behance, Dribbble, Medium) atau info kontak tambahan."
+                      : "Add extra URLs (Behance, Dribbble, Medium) or any custom header details."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={addCustomContactField}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-brand-canvas border border-[#dce0e6] hover:border-brand-ocean/50 text-brand-navy text-xs font-medium rounded-lg transition-colors shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5 text-brand-ocean" />
+                  <span>{lang === "id" ? "Tambah Bagian" : "Add Field"}</span>
+                </button>
+              </div>
+
+              {(cv.personalData?.customFields || []).length > 0 && (
+                <div className="space-y-2.5">
+                  {(cv.personalData?.customFields || []).map((field) => (
+                    <div key={field.id} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                      <input
+                        type="text"
+                        placeholder={lang === "id" ? "Label (cth. Behance)" : "Label (e.g. Behance)"}
+                        value={field.label}
+                        onChange={(e) => updateCustomContactField(field.id, "label", e.target.value)}
+                        className="sm:col-span-4 rounded-lg border border-gray-200 px-3 py-2 text-xs focus:border-brand-ocean focus:outline-hidden"
+                      />
+                      <input
+                        type="text"
+                        placeholder={lang === "id" ? "URL atau nilai (cth. behance.net/nama)" : "URL or value (e.g. behance.net/alex)"}
+                        value={field.value}
+                        onChange={(e) => updateCustomContactField(field.id, "value", e.target.value)}
+                        className="sm:col-span-7 rounded-lg border border-gray-200 px-3 py-2 text-xs focus:border-brand-ocean focus:outline-hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => deleteCustomContactField(field.id)}
+                        className="sm:col-span-1 p-2 text-zinc-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors flex items-center justify-center"
+                        title="Remove"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

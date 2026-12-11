@@ -4,12 +4,15 @@ import {
   FileText, Sparkles, Clipboard, Check, Download, RefreshCw, 
   Briefcase, Compass, Link2, AlertTriangle, Lightbulb 
 } from "lucide-react";
+import AIProgressBar from "./AIProgressBar";
+import { useLanguage } from "../lib/i18n";
 
 interface CoverLetterGenProps {
   cv: CV;
 }
 
 export default function CoverLetterGen({ cv }: CoverLetterGenProps) {
+  const { t, lang } = useLanguage();
   const [jobUrl, setJobUrl] = useState("");
   const [jobDescription, setJobDescription] = useState("");
   const [industry, setIndustry] = useState("Technology");
@@ -70,7 +73,7 @@ export default function CoverLetterGen({ cv }: CoverLetterGenProps) {
       const res = await fetch("/api/generate-cover-letter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cv, jobDescription, industry, customDirections })
+        body: JSON.stringify({ cv, jobDescription, industry, customDirections, language: lang })
       });
       const data = await res.json();
       if (!res.ok) {
@@ -107,20 +110,13 @@ export default function CoverLetterGen({ cv }: CoverLetterGenProps) {
   return (
     <div className="space-y-6">
       {/* SaaS Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-brand-mist">
-        <div className="space-y-1">
-          <h2 className="text-xl sm:text-2xl font-semibold text-brand-navy tracking-[-0.02em]">
-            Cover Letter Writer
-          </h2>
-          <p className="text-xs text-zinc-500">
-            Choose an industry tone, paste a job description, and generate a tailored cover letter grounded in your CV.
-          </p>
-        </div>
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-brand-mist rounded-lg text-xs self-start sm:self-auto shrink-0">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-          <span className="text-zinc-500">Source:</span>
-          <span className="font-semibold text-brand-navy truncate max-w-[180px]">{cv.name || "Untitled CV"}</span>
-        </div>
+      <div className="pb-5 border-b border-brand-mist space-y-1">
+        <h2 className="text-xl sm:text-2xl font-semibold text-brand-navy tracking-[-0.02em]">
+          {t("cover.title")}
+        </h2>
+        <p className="text-xs text-zinc-500">
+          {t("cover.subtitle")}
+        </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -129,10 +125,10 @@ export default function CoverLetterGen({ cv }: CoverLetterGenProps) {
           <div className="px-5 py-3.5 border-b border-brand-mist bg-[#fbfcfd] flex items-center justify-between">
             <div className="flex items-center gap-2">
               <FileText className="w-4 h-4 text-brand-ocean" />
-              <span className="text-xs font-semibold text-brand-navy">Letter Configuration</span>
+              <span className="text-xs font-semibold text-brand-navy">{t("cover.configTitle")}</span>
             </div>
             <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 rounded-full">
-              CV Synced
+              {t("cover.cvSynced")}
             </span>
           </div>
           <div className="p-5 space-y-5">
@@ -141,7 +137,7 @@ export default function CoverLetterGen({ cv }: CoverLetterGenProps) {
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-zinc-700 flex items-center gap-1.5">
               <Compass className="w-3.5 h-3.5 text-zinc-400" />
-              <span>Target Industry Tone</span>
+              <span>{t("cover.industryLabel")}</span>
             </label>
             <select
               value={industry}
@@ -158,7 +154,7 @@ export default function CoverLetterGen({ cv }: CoverLetterGenProps) {
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-zinc-700 flex items-center gap-1.5">
               <Link2 className="w-3.5 h-3.5 text-zinc-400" />
-              <span>Job Link / URL</span>
+              <span>{t("cover.urlLabel")}</span>
             </label>
             <div className="flex gap-2">
               <input
@@ -174,7 +170,7 @@ export default function CoverLetterGen({ cv }: CoverLetterGenProps) {
                 disabled={scraping || !jobUrl}
                 className="bg-brand-navy hover:bg-brand-navy-hover disabled:opacity-40 text-white text-xs font-medium px-4 py-2 rounded-lg transition-colors shrink-0"
               >
-                {scraping ? "Reading..." : "Scrape"}
+                {scraping ? t("tailor.scraping") : t("tailor.scrape")}
               </button>
             </div>
             {scrapeError && (
@@ -187,10 +183,10 @@ export default function CoverLetterGen({ cv }: CoverLetterGenProps) {
 
           {/* Job Description text */}
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-zinc-700">Job Description</label>
+            <label className="block text-xs font-medium text-zinc-700">{t("cover.descLabel")}</label>
             <textarea
               rows={6}
-              placeholder="Paste the target job description requirements here..."
+              placeholder={t("cover.descPlaceholder")}
               value={jobDescription}
               onChange={(e) => setJobDescription(e.target.value)}
               className="w-full rounded-lg border border-zinc-200 px-3.5 py-2.5 text-sm text-zinc-800 placeholder:text-zinc-400 focus:border-brand-ocean focus:ring-2 focus:ring-brand-ocean/15 focus:outline-hidden transition-all"
@@ -200,12 +196,12 @@ export default function CoverLetterGen({ cv }: CoverLetterGenProps) {
           {/* Custom Directions / Specific Guidance */}
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
-              <label className="block text-xs font-medium text-zinc-700">Custom Directions (Optional)</label>
-              <span className="text-[10px] text-brand-ocean bg-brand-ocean-soft border border-brand-ocean/25 px-2 py-0.5 rounded-full font-medium">Optional</span>
+              <label className="block text-xs font-medium text-zinc-700">{t("cover.customLabel")}</label>
+              <span className="text-[10px] text-brand-ocean bg-brand-ocean-soft border border-brand-ocean/25 px-2 py-0.5 rounded-full font-medium">{t("cover.optional")}</span>
             </div>
             <textarea
               rows={3}
-              placeholder="e.g. Highlight transferable retail skills, explain a career transition, or keep the tone concise..."
+              placeholder={t("cover.customPlaceholder")}
               value={customDirections}
               onChange={(e) => setCustomDirections(e.target.value)}
               className="w-full rounded-lg border border-zinc-200 px-3.5 py-2.5 text-sm text-zinc-800 placeholder:text-zinc-400 focus:border-brand-ocean focus:ring-2 focus:ring-brand-ocean/15 focus:outline-hidden transition-all"
@@ -228,12 +224,12 @@ export default function CoverLetterGen({ cv }: CoverLetterGenProps) {
             {loading ? (
               <>
                 <RefreshCw className="w-4 h-4 animate-spin" />
-                <span>Generating cover letter...</span>
+                <span>{t("cover.generatingBtn")}</span>
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4 text-brand-aqua" />
-                <span>Generate Cover Letter</span>
+                <span>{t("cover.generateBtn")}</span>
               </>
             )}
           </button>
@@ -243,21 +239,24 @@ export default function CoverLetterGen({ cv }: CoverLetterGenProps) {
         {/* Right Output Cover Letter Preview Box */}
         <div className="lg:col-span-7 space-y-5">
           {loading && (
-            <div className="bg-white border border-brand-mist p-10 rounded-2xl text-center space-y-4">
-              <div className="w-10 h-10 mx-auto border-2 border-zinc-200 border-t-brand-ocean rounded-full animate-spin" />
-              <div>
-                <h4 className="text-sm font-semibold text-brand-navy">Drafting your cover letter</h4>
-                <p className="text-xs text-zinc-500 mt-1">Matching your achievements to the role for the {industry} sector...</p>
-              </div>
-            </div>
+            <AIProgressBar
+              title="Drafting Cover Letter"
+              estimatedSeconds={6}
+              stages={[
+                "Analyzing role requirements & company context...",
+                `Adapting tone for ${industry}...`,
+                "Highlighting matching achievements from your CV...",
+                "Polishing final letter & strategy tips..."
+              ]}
+            />
           )}
 
           {!loading && !coverLetter && (
             <div className="border border-dashed border-brand-sand rounded-2xl p-12 text-center bg-white/60">
               <FileText className="w-8 h-8 text-zinc-300 mx-auto mb-3" />
-              <h4 className="text-sm font-semibold text-zinc-800">No cover letter drafted yet</h4>
+              <h4 className="text-sm font-semibold text-zinc-800">{t("cover.emptyTitle")}</h4>
               <p className="text-xs text-zinc-500 max-w-xs mx-auto mt-1 leading-relaxed">
-                Paste a job description in the form, choose an industry tone, and generate a tailored pitch.
+                {t("cover.emptyDesc")}
               </p>
             </div>
           )}

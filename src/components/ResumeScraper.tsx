@@ -1,6 +1,8 @@
 import React, { useState, useRef } from "react";
 import { Upload, FileText, Check, Sparkles, AlertCircle, ArrowRight, Clipboard } from "lucide-react";
 import { CV } from "../types";
+import AIProgressBar from "./AIProgressBar";
+import { useLanguage } from "../lib/i18n";
 
 interface ResumeScraperProps {
   onParsed: (parsedCV: CV) => void;
@@ -8,6 +10,7 @@ interface ResumeScraperProps {
 }
 
 export default function ResumeScraper({ onParsed, onCancel }: ResumeScraperProps) {
+  const { t } = useLanguage();
   const [dragActive, setDragActive] = useState<boolean>(false);
   const [file, setFile] = useState<File | null>(null);
   const [pasteText, setPasteText] = useState<string>("");
@@ -189,10 +192,10 @@ export default function ResumeScraper({ onParsed, onCancel }: ResumeScraperProps
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-brand-ocean" />
-            <h3 className="text-sm font-semibold text-brand-navy">AI Resume Importer</h3>
+            <h3 className="text-sm font-semibold text-brand-navy">{t("scraper.title")}</h3>
           </div>
           <p className="text-xs text-zinc-500">
-            Upload an existing PDF or plain-text resume to populate your ATS template automatically.
+            {t("scraper.subtitle")}
           </p>
         </div>
         {onCancel && (
@@ -201,7 +204,7 @@ export default function ResumeScraper({ onParsed, onCancel }: ResumeScraperProps
             disabled={isParsing}
             className="text-xs font-medium text-zinc-400 hover:text-zinc-700 transition-colors"
           >
-            Cancel
+            {t("dash.cancel")}
           </button>
         )}
       </div>
@@ -216,7 +219,7 @@ export default function ResumeScraper({ onParsed, onCancel }: ResumeScraperProps
           }`}
         >
           <FileText className="w-3.5 h-3.5" />
-          <span>Upload File</span>
+          <span>{t("scraper.uploadFile")}</span>
         </button>
         <button
           onClick={() => { setMode("paste"); setError(null); }}
@@ -226,7 +229,7 @@ export default function ResumeScraper({ onParsed, onCancel }: ResumeScraperProps
           }`}
         >
           <Clipboard className="w-3.5 h-3.5" />
-          <span>Paste Text</span>
+          <span>{t("scraper.pasteText")}</span>
         </button>
       </div>
 
@@ -238,15 +241,16 @@ export default function ResumeScraper({ onParsed, onCancel }: ResumeScraperProps
       )}
 
       {isParsing ? (
-        <div className="border border-brand-mist rounded-xl p-10 flex flex-col items-center justify-center text-center space-y-4 bg-zinc-50/50">
-          <div className="relative">
-            <div className="w-10 h-10 rounded-full border-2 border-zinc-200 border-t-brand-ocean animate-spin" />
-          </div>
-          <div className="space-y-1">
-            <p className="text-sm font-semibold text-zinc-800">Processing your resume</p>
-            <p className="text-xs text-brand-ocean font-medium">{statusMessage}</p>
-          </div>
-        </div>
+        <AIProgressBar
+          title="Importing & Structuring Resume"
+          estimatedSeconds={7}
+          stages={[
+            "Reading document layout & text...",
+            "Extracting contact info & work history...",
+            "Organizing education, projects & skills...",
+            "Formatting into ATS blueprint..."
+          ]}
+        />
       ) : mode === "file" ? (
         <div
           onDragEnter={handleDrag}
@@ -304,9 +308,9 @@ export default function ResumeScraper({ onParsed, onCancel }: ResumeScraperProps
         </div>
       ) : (
         <div className="space-y-2">
-          <label className="block text-xs font-medium text-zinc-700">Resume Content</label>
+          <label className="block text-xs font-medium text-zinc-700">{t("scraper.pasteLabel")}</label>
           <textarea
-            placeholder="Paste your raw resume text here..."
+            placeholder={t("scraper.pastePlaceholder")}
             rows={8}
             value={pasteText}
             onChange={(e) => setPasteText(e.target.value)}
@@ -321,7 +325,7 @@ export default function ResumeScraper({ onParsed, onCancel }: ResumeScraperProps
             onClick={handleScrape}
             className="flex items-center gap-1.5 bg-brand-navy hover:bg-brand-navy-hover text-white font-medium px-4 py-2.5 rounded-lg text-[13px] transition-colors"
           >
-            <span>Scan & Populate Profile</span>
+            <span>{t("scraper.scanBtn")}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
